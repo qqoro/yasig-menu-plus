@@ -72,7 +72,7 @@ const log = createLogger("HomeView");
 // 모든 태그 숨기기가 켜져 있으면 검색창 옆에 안내 배지 표시 (태그가 왜 안 보이는지 잊지 않도록)
 const { hideAll: hideAllTags } = useHiddenTags();
 
-// 라이브러리 경로 관리 (electron-store)
+// 라이브러리 경로 관리
 const { data: libraryPaths } = useLibraryPaths();
 const { data: disabledLibraryPaths } = useDisabledLibraryPaths();
 const toggleLibraryPathMutation = useToggleLibraryPathVisibility();

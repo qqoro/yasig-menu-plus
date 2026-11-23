@@ -83,7 +83,7 @@ export async function findCollector(path: string) {
 
   // 2단계: 일반 컬렉터가 모두 실패하면 GoogleCollector 실행
   // 단, 설정에서 비활성화된 경우 실행하지 않음
-  if (!getEnableGoogleCollector()) {
+  if (!(await getEnableGoogleCollector())) {
     log.debug(`컬렉터 매칭 실패, Google 폴백은 비활성화됨 — ${path}`);
     return undefined;
   }

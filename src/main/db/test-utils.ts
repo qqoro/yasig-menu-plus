@@ -105,6 +105,8 @@ export async function truncateAll(db: Knex): Promise<void> {
     "tags",
     "categories",
     "makers",
+    "settings",
+    "library_paths",
   ];
 
   for (const table of tables) {

@@ -34,8 +34,10 @@ vi.mock("./translation.js", () => ({ translateAllTitles: mockTranslate }));
 vi.mock("../store.js", () => ({
   setLastRefreshedAt: mockSetLastRefreshedAt,
   getLastRefreshedAt: vi.fn(),
+}));
+vi.mock("../services/library-paths.js", () => ({
   getLibraryPaths: mockGetLibraryPaths,
-  getOfflineLibraryPaths: vi.fn(() => []),
+  getOfflineLibraryPaths: vi.fn(async () => []),
 }));
 // 작업 상태 저장소는 실제 모듈을 쓴다 (전송만 막는다)
 vi.mock("../utils/broadcast.js", () => ({ broadcast: vi.fn() }));

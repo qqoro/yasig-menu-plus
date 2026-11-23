@@ -65,8 +65,8 @@ let visibleBrowserInstance: Awaited<
 /**
  * Google 컬렉터 무시 중인지 확인
  */
-function isGoogleCollectorIgnored(): boolean {
-  const ignoreUntil = getGoogleCollectorIgnoreUntil();
+async function isGoogleCollectorIgnored(): Promise<boolean> {
+  const ignoreUntil = await getGoogleCollectorIgnoreUntil();
   if (!ignoreUntil) return false;
 
   const expireTime = new Date(ignoreUntil).getTime();
@@ -74,7 +74,7 @@ function isGoogleCollectorIgnored(): boolean {
 
   if (now >= expireTime) {
     // 만료됨 - 설정 삭제
-    setGoogleCollectorIgnoreUntil(undefined);
+    await setGoogleCollectorIgnoreUntil(undefined);
     return false;
   }
 
@@ -287,7 +287,7 @@ export async function resolveBotBlockHandler(
   // 무시 시간 설정
   if (payload.ignoreMinutes && payload.ignoreMinutes > 0) {
     const expireTime = new Date(Date.now() + payload.ignoreMinutes * 60 * 1000);
-    setGoogleCollectorIgnoreUntil(expireTime.toISOString());
+    await setGoogleCollectorIgnoreUntil(expireTime.toISOString());
     log.info(`봇 차단 ${payload.ignoreMinutes}분간 무시 설정됨`);
   }
 
@@ -303,8 +303,8 @@ export async function resolveBotBlockHandler(
  * - GOOGLE_ABUSE_EXEMPTION: CAPTCHA 통과 증명 쿠키
  */
 async function applyGoogleCookies(page: Page): Promise<void> {
-  const nid = getGoogleCookie();
-  const abuseExemption = getGoogleAbuseExemption();
+  const nid = await getGoogleCookie();
+  const abuseExemption = await getGoogleAbuseExemption();
 
   const cookies: Parameters<Page["setCookie"]>[0][] = [];
   if (nid) {
@@ -342,10 +342,10 @@ async function persistGoogleCookiesFromPage(page: Page): Promise<void> {
     );
 
     if (nid?.value) {
-      setGoogleCookie(nid.value);
+      await setGoogleCookie(nid.value);
     }
     if (abuseExemption?.value) {
-      setGoogleAbuseExemption(abuseExemption.value);
+      await setGoogleAbuseExemption(abuseExemption.value);
       log.info("GOOGLE_ABUSE_EXEMPTION 쿠키 저장됨");
     }
   } catch (error) {
@@ -458,7 +458,7 @@ export async function getNewCookie() {
       return;
     }
 
-    setGoogleCookie(targetCookie.value);
+    await setGoogleCookie(targetCookie.value);
     return targetCookie.value;
   } finally {
     await page.close();
@@ -518,7 +518,7 @@ let lastGoogleSearchAt = 0;
 
 /** 옵션이 켜져 있으면 직전 검색과의 간격을 확보한다. 첫 검색은 기다리지 않는다 */
 async function throttleGoogleSearch(): Promise<void> {
-  if (getSlowGoogleSearch()) {
+  if (await getSlowGoogleSearch()) {
     const gap =
       SLOW_SEARCH_MIN_GAP_MS +
       Math.random() * (SLOW_SEARCH_MAX_GAP_MS - SLOW_SEARCH_MIN_GAP_MS);
@@ -596,13 +596,16 @@ async function searchGoogle(
 ): Promise<GoogleSearchOutcome> {
   return googleSerialQueue.add(async () => {
     // 큐에서 기다리는 동안 "30분 무시"가 눌릴 수 있어 실행 직전에 확인한다
-    if (!getEnableGoogleCollector() || isGoogleCollectorIgnored()) {
+    if (
+      !(await getEnableGoogleCollector()) ||
+      (await isGoogleCollectorIgnored())
+    ) {
       log.debug("Google 검색 스킵 (비활성화 또는 봇 차단 무시 중)");
       return {};
     }
 
     try {
-      if (!getGoogleCookie()) {
+      if (!(await getGoogleCookie())) {
         await getNewCookie();
       }
       await throttleGoogleSearch();

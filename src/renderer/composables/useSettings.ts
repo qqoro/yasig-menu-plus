@@ -1,6 +1,6 @@
 /**
  * 설정 관리 Composable
- * electron-store를 사용하여 라이브러리 경로를 관리
+ * 라이브러리 경로를 관리 (main의 DB library_paths 테이블)
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";

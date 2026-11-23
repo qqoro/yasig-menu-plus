@@ -40,7 +40,7 @@ export async function getAutoUpdateSettingsHandler(): Promise<{
   settings: AutoUpdateSettings;
 }> {
   return {
-    settings: getAutoUpdateSettings(),
+    settings: await getAutoUpdateSettings(),
   };
 }
 
@@ -51,8 +51,8 @@ export async function setAutoUpdateSettingsHandler(
   _event: IpcMainInvokeEvent,
   payload: { settings: Partial<AutoUpdateSettings> },
 ): Promise<{ settings: AutoUpdateSettings }> {
-  setAutoUpdateSettings(payload.settings);
+  await setAutoUpdateSettings(payload.settings);
   return {
-    settings: getAutoUpdateSettings(),
+    settings: await getAutoUpdateSettings(),
   };
 }

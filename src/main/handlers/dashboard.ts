@@ -7,9 +7,9 @@ import { db } from "../db/db-manager.js";
 import type { DashboardStats, IpcMainEventMap } from "../events.js";
 import { buildTitleOrderParts, leftJoinUserGameData } from "./home-utils.js";
 import { toAbsolutePath } from "../utils/image-path.js";
+import { getLibraryPaths } from "../services/library-paths.js";
 import {
   DEFAULT_TITLE_DISPLAY_PRIORITY,
-  getLibraryPaths,
   getTranslationSettings,
 } from "../store.js";
 
@@ -17,9 +17,9 @@ import {
  * 설정의 제목 표시 우선순위(titleDisplayPriority)를 반영한 표시 제목 SQL 표현식
  * (홈 화면 제목 정렬과 동일한 COALESCE 로직 — home-utils.buildTitleOrderParts)
  */
-function displayTitleExpr(): string {
+async function displayTitleExpr(): Promise<string> {
   const priority =
-    getTranslationSettings().titleDisplayPriority ??
+    (await getTranslationSettings()).titleDisplayPriority ??
     DEFAULT_TITLE_DISPLAY_PRIORITY;
   return buildTitleOrderParts(priority);
 }
@@ -98,6 +98,7 @@ async function getOverviewStats(): Promise<DashboardStats["overview"]> {
 
 /** TOP 10 플레이 게임 */
 async function getTopPlayedGames(): Promise<DashboardStats["topPlayedGames"]> {
+  const titleExpr = await displayTitleExpr();
   const rows = await leftJoinUserGameData(db("games"))
     .where("games.isHidden", false)
     .whereNotNull("user_game_data.total_play_time")
@@ -106,7 +107,7 @@ async function getTopPlayedGames(): Promise<DashboardStats["topPlayedGames"]> {
     .limit(10)
     .select(
       "games.path",
-      db.raw(`${displayTitleExpr()} as title`),
+      db.raw(`${titleExpr} as title`),
       "games.thumbnail",
       "userGameData.totalPlayTime",
     );
@@ -121,6 +122,7 @@ async function getTopPlayedGames(): Promise<DashboardStats["topPlayedGames"]> {
 
 /** 최장 단일 세션 */
 async function getLongestSession(): Promise<DashboardStats["longestSession"]> {
+  const titleExpr = await displayTitleExpr();
   const row = await db("playSessions")
     .join("userGameData", "playSessions.userGameDataId", "userGameData.id")
     .orderBy("playSessions.durationSeconds", "desc")
@@ -152,7 +154,7 @@ async function getLongestSession(): Promise<DashboardStats["longestSession"]> {
     `,
     )
     .where("user_game_data.id", (row as any).userGameDataId)
-    .select(db.raw(`${displayTitleExpr()} as title`))
+    .select(db.raw(`${titleExpr} as title`))
     .first();
 
   return {
@@ -166,6 +168,7 @@ async function getLongestSession(): Promise<DashboardStats["longestSession"]> {
 async function getMostNeglectedGames(): Promise<
   DashboardStats["mostNeglectedGames"]
 > {
+  const titleExpr = await displayTitleExpr();
   const rows = await leftJoinUserGameData(db("games"))
     .where("games.isHidden", false)
     .andWhere(function () {
@@ -177,7 +180,7 @@ async function getMostNeglectedGames(): Promise<
     .limit(5)
     .select(
       "games.path",
-      db.raw(`${displayTitleExpr()} as title`),
+      db.raw(`${titleExpr} as title`),
       "games.thumbnail",
       "games.createdAt",
     );
@@ -394,7 +397,7 @@ export async function getDashboardStatsHandler(
 export async function getLibraryStorageSizeHandler(
   _event: IpcMainInvokeEvent,
 ): Promise<IpcMainEventMap["libraryStorageSize"]> {
-  const libraryPaths = getLibraryPaths();
+  const libraryPaths = await getLibraryPaths();
   if (libraryPaths.length === 0) {
     return { totalSize: 0, unmeasuredCount: 0, libraries: [] };
   }

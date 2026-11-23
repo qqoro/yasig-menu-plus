@@ -8,8 +8,6 @@ const storeState = {
 const setLastRefreshedAt = vi.fn();
 vi.mock("../../store.js", () => ({
   setLastRefreshedAt: (...args: unknown[]) => setLastRefreshedAt(...args),
-  getLibraryPaths: () => storeState.libraryPaths,
-  getDisabledLibraryPaths: () => storeState.disabled,
   getExcludedExecutables: () => storeState.excluded,
   addExcludedExecutable: vi.fn((name: string) => {
     if (!storeState.excluded.includes(name)) storeState.excluded.push(name);
@@ -17,6 +15,18 @@ vi.mock("../../store.js", () => ({
   removeExcludedExecutable: vi.fn((name: string) => {
     storeState.excluded = storeState.excluded.filter((e) => e !== name);
   }),
+}));
+
+vi.mock("../../services/library-paths.js", () => ({
+  getLibraryPaths: async () => storeState.libraryPaths,
+  listLibraryPaths: async () =>
+    storeState.libraryPaths.map((path) => ({
+      path,
+      disabled: storeState.disabled.includes(path),
+      offline: false,
+      lastScannedAt: null,
+      lastGameCount: null,
+    })),
 }));
 
 const scanLibraryPaths = vi.fn(async (..._args: unknown[]) => ({

@@ -17,11 +17,8 @@ import type {
 } from "../../main/events.js";
 
 // StoreSchema 타입 import
-import type {
-  LibraryScanInfo,
-  McpSettings,
-  StoreSchema,
-} from "../../main/store.js";
+import type { McpSettings, StoreSchema } from "../../main/store.js";
+import type { LibraryScanInfo } from "../../main/services/library-paths.js";
 
 /**
  * 핸들러 반환 타입 매핑

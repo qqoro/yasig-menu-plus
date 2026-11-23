@@ -32,7 +32,7 @@ export const getAllSettingsHandler = wrapIpcHandler(
     _event: IpcMainInvokeEvent,
     _payload: IpcRendererEventMap["getAllSettings"],
   ): Promise<IpcMainEventMap["allSettings"]> => {
-    const settings = getAllSettings();
+    const settings = await getAllSettings();
     return { settings };
   },
 );
@@ -69,15 +69,15 @@ export const updateSettingsHandler = wrapIpcHandler(
     log.info(`설정 변경: ${Object.keys(settings).join(", ") || "(없음)"}`);
     log.debug("설정 변경 내용:", settings);
 
-    updateSettings(settings);
+    await updateSettings(settings);
 
     // MCP 설정이 바뀌면 서버를 재기동/정지한다 (deep merge 결과를 다시 읽는다)
     if (settings.mcpSettings !== undefined) {
-      await applyMcpSettings(getMcpSettings());
+      await applyMcpSettings(await getMcpSettings());
     }
 
     // 업데이트된 전체 설정 반환
-    const updatedSettings = getAllSettings();
+    const updatedSettings = await getAllSettings();
     return { settings: updatedSettings };
   },
 );
@@ -109,7 +109,7 @@ export const getViewedHelpCardsHandler = wrapIpcHandler(
     _event: IpcMainInvokeEvent,
     _payload: IpcRendererEventMap["getViewedHelpCards"],
   ): Promise<IpcMainEventMap["viewedHelpCards"]> => {
-    const cardIds = getViewedHelpCards();
+    const cardIds = await getViewedHelpCards();
     return { cardIds };
   },
 );
@@ -123,7 +123,7 @@ export const markHelpCardsViewedHandler = wrapIpcHandler(
     _event: IpcMainInvokeEvent,
     payload: IpcRendererEventMap["markHelpCardsViewed"],
   ): Promise<IpcMainEventMap["helpCardsViewed"]> => {
-    markHelpCardsViewed(payload.cardIds);
+    await markHelpCardsViewed(payload.cardIds);
     return { cardIds: payload.cardIds };
   },
 );

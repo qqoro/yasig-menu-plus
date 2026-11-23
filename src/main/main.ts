@@ -95,12 +95,12 @@ import {
   processMonitor,
 } from "./services/ProcessMonitor.js";
 import { cheatInjector } from "./services/cheat-injector.js";
+import { importLegacySettings } from "./services/settings-import.js";
 import { autoUpdaterService } from "./services/AutoUpdater.js";
 import {
   getAutoScanOnStartup,
   getAutoUpdateSettings,
   getMcpSettings,
-  runLibraryPathsNormalization,
 } from "./store.js";
 import { getMcpStatusHandler } from "./handlers/mcp.js";
 import {
@@ -260,8 +260,8 @@ function createWindow() {
   autoUpdaterService.setMainWindow(mainWindow);
 
   // 윈도우 포커스 시 라이브러리 변경 감지 스캔
-  mainWindow.on("focus", () => {
-    if (!getScanOnFocus()) return;
+  mainWindow.on("focus", async () => {
+    if (!(await getScanOnFocus())) return;
     autoScanLibraries()
       .then((result) => {
         if (result.addedCount > 0 || result.deletedCount > 0) {
@@ -585,8 +585,12 @@ app.whenReady().then(async () => {
     // 사용자에게 알림을 표시할 수도 있음
   }
 
-  // 라이브러리 경로 정규화 (최초 1회만 실행)
-  runLibraryPathsNormalization();
+  // 기존 settings.json → DB 1회 이전 (실패해도 앱 시작은 계속)
+  try {
+    await importLegacySettings(app.getPath("userData"));
+  } catch (error) {
+    mainLog.error("기존 설정 이전 실패:", error);
+  }
 
   createWindow();
   registerIpcHandlers();
@@ -598,12 +602,12 @@ app.whenReady().then(async () => {
   onMcpStatusChange((status) => {
     broadcast(IpcMainSend.McpStatusChanged, status);
   });
-  applyMcpSettings(getMcpSettings()).catch((error) =>
+  applyMcpSettings(await getMcpSettings()).catch((error) =>
     mainLog.error("MCP 서버 기동 오류:", error),
   );
 
   // 앱 시작 시 자동 스캔 (설정된 경우)
-  if (getAutoScanOnStartup()) {
+  if (await getAutoScanOnStartup()) {
     // 백그라운드에서 스캔 (UI 로딩 방지)
     setTimeout(async () => {
       try {
@@ -620,7 +624,7 @@ app.whenReady().then(async () => {
   }
 
   // 앱 시작 시 자동 업데이트 확인 (설정된 경우)
-  const autoUpdateSettings = getAutoUpdateSettings();
+  const autoUpdateSettings = await getAutoUpdateSettings();
   if (autoUpdateSettings.checkOnStartup) {
     setTimeout(async () => {
       try {

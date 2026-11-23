@@ -163,7 +163,7 @@ export async function getTranslationSettingsHandler(
   _event: IpcMainInvokeEvent,
   _payload: IpcRendererEventMap["getTranslationSettings"],
 ): Promise<IpcMainEventMap["translationSettings"]> {
-  const settings = getTranslationSettings();
+  const settings = await getTranslationSettings();
   return { settings };
 }
 
@@ -175,5 +175,5 @@ export async function setTranslationSettingsHandler(
   payload: IpcRendererEventMap["setTranslationSettings"],
 ): Promise<void> {
   const { settings } = payload;
-  setTranslationSettings(settings);
+  await setTranslationSettings(settings);
 }

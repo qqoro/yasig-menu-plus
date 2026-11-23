@@ -5,11 +5,8 @@
  */
 
 // StoreSchema 타입 import (순환 참조 방지를 위해 type import 사용)
-import type {
-  LibraryScanInfo,
-  StoreSchema,
-  TitleDisplayMode,
-} from "./store.js";
+import type { StoreSchema, TitleDisplayMode } from "./store.js";
+import type { LibraryScanInfo } from "./services/library-paths.js";
 import type { ExportColumnId } from "./lib/export-columns.js";
 import type { ListCheckRow } from "./lib/list-check.js";
 

@@ -43,7 +43,7 @@ export async function runFullSync(
   });
   try {
     const { deletedCount } = await scanLibraryPaths(sourcePaths);
-    setLastRefreshedAt(new Date().toISOString());
+    await setLastRefreshedAt(new Date().toISOString());
     result.scan = { ok: true, deletedCount };
   } catch (error) {
     log.error("동기화 스캔 실패:", error);

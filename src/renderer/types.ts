@@ -5,11 +5,11 @@
 // Main 프로세스의 타입 재내보내기
 export type {
   HiddenTagSettings,
-  LibraryScanInfo,
   StoreSchema,
   TitleDisplayMode,
   AutoUpdateSettings,
 } from "../main/store.js";
+export type { LibraryScanInfo } from "../main/services/library-paths.js";
 
 export interface GameItem {
   path: string;

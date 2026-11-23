@@ -8,10 +8,10 @@ import { z } from "zod";
 import { toExecutableFileName } from "../../handlers/home-game-control.js";
 import { registerLibraryPath } from "../../handlers/home-library.js";
 import { scanLibraryPaths } from "../../handlers/home-scan.js";
+import { getLibraryPaths } from "../../services/library-paths.js";
 import {
   addExcludedExecutable,
   getExcludedExecutables,
-  getLibraryPaths,
   removeExcludedExecutable,
   setLastRefreshedAt,
 } from "../../store.js";
@@ -38,8 +38,8 @@ export const refreshLibraryInput = {
 /**
  * 입력 경로를 등록된 라이브러리 경로로 정규화 (대소문자 무시). 미등록이면 오류
  */
-function resolveRegisteredPaths(paths: string[]): string[] {
-  const registered = getLibraryPaths();
+async function resolveRegisteredPaths(paths: string[]): Promise<string[]> {
+  const registered = await getLibraryPaths();
   return paths.map((input) => {
     const match = registered.find(
       (p) => p.toLowerCase() === input.toLowerCase(),
@@ -57,11 +57,11 @@ export async function refreshLibraryTool(input: { paths?: string[] }): Promise<{
   scannedPaths: string[];
 }> {
   const scannedPaths = input.paths
-    ? resolveRegisteredPaths(input.paths)
-    : getActiveLibraryPaths();
+    ? await resolveRegisteredPaths(input.paths)
+    : await getActiveLibraryPaths();
   log.info(`MCP 재스캔 시작: ${scannedPaths.length}개 경로`);
   const result = await scanLibraryPaths(scannedPaths);
-  setLastRefreshedAt(new Date().toISOString());
+  await setLastRefreshedAt(new Date().toISOString());
   notifyExternalChange({ scope: "games" });
   return { ...result, scannedPaths };
 }
@@ -72,9 +72,9 @@ export async function addLibraryPathTool(input: {
   path: string;
 }): Promise<{ ok: true; path: string; libraryPaths: string[] }> {
   await validateDirectoryPath(input.path);
-  const { path } = registerLibraryPath(input.path);
+  const { path } = await registerLibraryPath(input.path);
   notifyExternalChange({ scope: "library" });
-  return { ok: true, path, libraryPaths: getLibraryPaths() };
+  return { ok: true, path, libraryPaths: await getLibraryPaths() };
 }
 
 // ========== 실행 제외 목록 ==========
@@ -86,7 +86,7 @@ export async function listExcludedExecutablesTool(): Promise<string[]> {
 export async function addExcludedExecutableTool(input: {
   executable: string;
 }): Promise<string[]> {
-  addExcludedExecutable(toExecutableFileName(input.executable));
+  await addExcludedExecutable(toExecutableFileName(input.executable));
   notifyExternalChange({ scope: "excludedExecutables" });
   return getExcludedExecutables();
 }
@@ -94,7 +94,7 @@ export async function addExcludedExecutableTool(input: {
 export async function removeExcludedExecutableTool(input: {
   executable: string;
 }): Promise<string[]> {
-  removeExcludedExecutable(toExecutableFileName(input.executable));
+  await removeExcludedExecutable(toExecutableFileName(input.executable));
   notifyExternalChange({ scope: "excludedExecutables" });
   return getExcludedExecutables();
 }

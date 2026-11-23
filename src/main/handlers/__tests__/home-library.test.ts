@@ -53,14 +53,18 @@ vi.mock("../../lib/normalize-path.js", () => ({
 
 // store 모킹 — 라이브러리 경로/스캔 기록 관련 함수
 // vi.mock 팩토리는 호이스팅되므로 외부 변수 참조 불가 → 인라인으로 정의
+vi.mock("../../services/library-paths.js", () => ({
+  getLibraryPaths: vi.fn(async () => ["/library/a", "/library/b"]),
+  listLibraryPaths: vi.fn(async () => []),
+  addLibraryPath: vi.fn(async () => {}),
+  removeLibraryPath: vi.fn(async () => {}),
+  getLibraryScanHistory: vi.fn(async () => undefined),
+  getAllLibraryScanHistory: vi.fn(async () => ({})),
+  getOfflineLibraryPaths: vi.fn(async () => []),
+  updateLibraryScanHistory: vi.fn(async () => {}),
+}));
+
 vi.mock("../../store.js", () => ({
-  getLibraryPaths: vi.fn(() => ["/library/a", "/library/b"]),
-  addLibraryPath: vi.fn(),
-  removeLibraryPath: vi.fn(),
-  getLibraryScanHistory: vi.fn(() => null),
-  getAllLibraryScanHistory: vi.fn(() => ({})),
-  removeLibraryScanHistory: vi.fn(),
-  updateLibraryScanHistory: vi.fn(),
   getLastRefreshedAt: vi.fn(() => null),
   setLastRefreshedAt: vi.fn(),
   getScanDepth: vi.fn(() => 5),
@@ -108,14 +112,18 @@ vi.mock("../../db/db-manager.js", () => ({
 
 // 모킹 후 import (vi.mock 호이스팅)
 import * as _store from "../../store.js";
+import * as _libraryPaths from "../../services/library-paths.js";
 
-// store 모킹 함수에 접근하기 위한 타입 단언
-const store = _store as unknown as {
-  getLibraryPaths: ReturnType<typeof vi.fn>;
-  setLastRefreshedAt: ReturnType<typeof vi.fn>;
-  getLastRefreshedAt: ReturnType<typeof vi.fn>;
-  removeLibraryPath: ReturnType<typeof vi.fn>;
-  removeLibraryScanHistory: ReturnType<typeof vi.fn>;
+// 모킹 함수에 접근하기 위한 타입 단언
+const store = {
+  ...(_store as unknown as {
+    setLastRefreshedAt: ReturnType<typeof vi.fn>;
+    getLastRefreshedAt: ReturnType<typeof vi.fn>;
+  }),
+  ...(_libraryPaths as unknown as {
+    getLibraryPaths: ReturnType<typeof vi.fn>;
+    removeLibraryPath: ReturnType<typeof vi.fn>;
+  }),
 };
 
 import {
@@ -267,14 +275,16 @@ describe("removeLibraryPathHandler", () => {
     expect(store.removeLibraryPath).toHaveBeenCalledWith(libraryPath);
   });
 
-  it("스캔 기록이 삭제되어야 한다", async () => {
+  it("스캔 기록은 경로 행과 함께 삭제되므로 경로 삭제가 한 번 호출되어야 한다", async () => {
     const libraryPath = "/library/scan-record";
 
     await removeLibraryPathHandler({} as any, {
       path: libraryPath,
     });
 
-    expect(store.removeLibraryScanHistory).toHaveBeenCalledWith(libraryPath);
+    // 스캔 기록 동반 삭제 자체는 services/library-paths.test.ts에서 검증
+    expect(store.removeLibraryPath).toHaveBeenCalledOnce();
+    expect(store.removeLibraryPath).toHaveBeenCalledWith(libraryPath);
   });
 });
 
@@ -283,7 +293,7 @@ describe("removeLibraryPathHandler", () => {
 // ============================================
 describe("getLibraryPathsHandler", () => {
   it("store에서 경로 목록을 반환해야 한다", async () => {
-    store.getLibraryPaths.mockReturnValueOnce(["/library/a", "/library/b"]);
+    store.getLibraryPaths.mockResolvedValueOnce(["/library/a", "/library/b"]);
 
     const result = await getLibraryPathsHandler({} as any, {} as any);
 

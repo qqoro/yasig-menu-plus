@@ -5,9 +5,10 @@
  * 오프라인 경로는 목록에 남는다(검색 핸들러가 존재 검증을 우회해 준다).
  */
 
-import { getDisabledLibraryPaths, getLibraryPaths } from "../store.js";
+import { listLibraryPaths } from "../services/library-paths.js";
 
-export function getActiveLibraryPaths(): string[] {
-  const disabled = getDisabledLibraryPaths();
-  return getLibraryPaths().filter((path) => !disabled.includes(path));
+export async function getActiveLibraryPaths(): Promise<string[]> {
+  return (await listLibraryPaths())
+    .filter((row) => !row.disabled)
+    .map((row) => row.path);
 }

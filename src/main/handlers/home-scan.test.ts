@@ -53,21 +53,24 @@ vi.mock("../store.js", () => ({
     titleDisplayPriority: ["translated", "collected", "original"],
   }),
   getExcludedExecutables: () => [],
-  getLibraryPaths: () => [],
-  getOfflineLibraryPaths: vi.fn(() => []),
   getScanDepth: () => 5,
   getEnableNonGameContent: () => false,
   DEFAULT_TITLE_DISPLAY_PRIORITY: ["translated", "collected", "original"],
   addExcludedExecutable: vi.fn(),
   removeExcludedExecutable: vi.fn(),
-  addLibraryPath: vi.fn(),
-  removeLibraryPath: vi.fn(),
-  removeLibraryScanHistory: vi.fn(),
-  updateLibraryScanHistory: vi.fn(),
   getLastRefreshedAt: vi.fn(),
   setLastRefreshedAt: vi.fn(),
-  getAllLibraryScanHistory: vi.fn(),
-  getLibraryScanHistory: vi.fn(),
+}));
+
+vi.mock("../services/library-paths.js", () => ({
+  getLibraryPaths: vi.fn(async () => []),
+  listLibraryPaths: vi.fn(async () => []),
+  getOfflineLibraryPaths: vi.fn(async () => []),
+  addLibraryPath: vi.fn(async () => {}),
+  removeLibraryPath: vi.fn(async () => {}),
+  updateLibraryScanHistory: vi.fn(async () => {}),
+  getAllLibraryScanHistory: vi.fn(async () => ({})),
+  getLibraryScanHistory: vi.fn(async () => undefined),
 }));
 
 // worker/서비스/유틸 모킹
@@ -137,9 +140,8 @@ import { computeFingerprint } from "../lib/fingerprint.js";
 import {
   getOfflineLibraryPaths,
   removeLibraryPath,
-  removeLibraryScanHistory,
   updateLibraryScanHistory,
-} from "../store.js";
+} from "../services/library-paths.js";
 
 let db: Knex;
 
@@ -163,7 +165,7 @@ beforeEach(async () => {
   vi.mocked(runScanWorker).mockResolvedValue([]);
   // 기본: 용량 측정 불가(null), 오프라인 경로 없음
   vi.mocked(getGameSize).mockResolvedValue(null);
-  vi.mocked(getOfflineLibraryPaths).mockReturnValue([]);
+  vi.mocked(getOfflineLibraryPaths).mockResolvedValue([]);
 });
 
 // ============================================
@@ -591,7 +593,7 @@ describe("countUnmeasuredSizeGames — 용량 미측정 게임 수", () => {
   it("오프라인 라이브러리는 대소문자 무관하게 제외해야 한다", async () => {
     await seedGame(db, { path: "/lib-a/1", source: "/lib-a", sizeBytes: null });
     await seedGame(db, { path: "/LIB-B/1", source: "/LIB-B", sizeBytes: null });
-    vi.mocked(getOfflineLibraryPaths).mockReturnValue(["/lib-b"]);
+    vi.mocked(getOfflineLibraryPaths).mockResolvedValue(["/lib-b"]);
 
     expect(await countUnmeasuredSizeGames(["/lib-a", "/LIB-B"])).toBe(1);
   });
@@ -699,10 +701,8 @@ describe("removeLibraryPathHandler — 라이브러리 경로 제거", () => {
       path: "/lib-empty",
     });
 
-    // removeLibraryPath (store alias: removeLibraryPathFromStore) 호출 확인
+    // removeLibraryPath 호출 확인 (스캔 기록은 경로 행과 함께 삭제됨)
     expect(removeLibraryPath).toHaveBeenCalledWith("/lib-empty");
-    // removeLibraryScanHistory 호출 확인
-    expect(removeLibraryScanHistory).toHaveBeenCalledWith("/lib-empty");
   });
 
   it("userGameData는 보존해야 한다", async () => {
@@ -746,7 +746,6 @@ describe("removeLibraryPathHandler — 라이브러리 경로 제거", () => {
 
     // store 함수는 여전히 호출되어야 함
     expect(removeLibraryPath).toHaveBeenCalledWith("/lib-no-games");
-    expect(removeLibraryScanHistory).toHaveBeenCalledWith("/lib-no-games");
   });
 
   it("다른 라이브러리 경로의 게임은 영향받지 않아야 한다", async () => {

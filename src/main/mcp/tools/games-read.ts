@@ -93,7 +93,7 @@ export async function searchGamesTool(
   input: SearchGamesInput,
 ): Promise<SearchGamesOutput> {
   const result = await searchGames({
-    sourcePaths: getActiveLibraryPaths(),
+    sourcePaths: await getActiveLibraryPaths(),
     searchQuery: {
       query: input.query,
       filters: input.filters ?? {},

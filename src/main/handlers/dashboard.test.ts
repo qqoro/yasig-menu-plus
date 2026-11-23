@@ -47,19 +47,23 @@ vi.mock("../store.js", () => ({
     titleDisplayPriority: ["translated", "collected", "original"],
   })),
   getExcludedExecutables: () => [],
-  getLibraryPaths: vi.fn(() => []),
   getScanDepth: () => 5,
   DEFAULT_TITLE_DISPLAY_PRIORITY: ["translated", "collected", "original"],
   addExcludedExecutable: vi.fn(),
   removeExcludedExecutable: vi.fn(),
-  addLibraryPath: vi.fn(),
-  removeLibraryPath: vi.fn(),
-  removeLibraryScanHistory: vi.fn(),
-  updateLibraryScanHistory: vi.fn(),
   getLastRefreshedAt: vi.fn(),
   setLastRefreshedAt: vi.fn(),
-  getAllLibraryScanHistory: vi.fn(),
-  getLibraryScanHistory: vi.fn(),
+}));
+
+vi.mock("../services/library-paths.js", () => ({
+  getLibraryPaths: vi.fn(async () => []),
+  listLibraryPaths: vi.fn(async () => []),
+  getOfflineLibraryPaths: vi.fn(async () => []),
+  addLibraryPath: vi.fn(async () => {}),
+  removeLibraryPath: vi.fn(async () => {}),
+  updateLibraryScanHistory: vi.fn(async () => {}),
+  getAllLibraryScanHistory: vi.fn(async () => ({})),
+  getLibraryScanHistory: vi.fn(async () => undefined),
 }));
 
 vi.mock("../workers/run-scan-worker.js", () => ({ runScanWorker: vi.fn() }));
@@ -84,14 +88,15 @@ import {
   getDashboardStatsHandler,
   getLibraryStorageSizeHandler,
 } from "./dashboard.js";
-import { getLibraryPaths, getTranslationSettings } from "../store.js";
+import { getTranslationSettings } from "../store.js";
+import { getLibraryPaths } from "../services/library-paths.js";
 import type { TitleDisplayMode } from "../store.js";
 
 const mockGetTranslationSettings = vi.mocked(getTranslationSettings);
 
 /** titleDisplayPriority만 바꿔서 반환하는 mock 설정 */
 function setPriorityMock(priority: TitleDisplayMode[]): void {
-  mockGetTranslationSettings.mockImplementation(() => ({
+  mockGetTranslationSettings.mockImplementation(async () => ({
     showTranslated: true,
     autoTranslate: false,
     titleDisplayPriority: priority,
@@ -1075,11 +1080,11 @@ describe("getLibraryStorageSizeHandler", () => {
   const mockGetLibraryPaths = vi.mocked(getLibraryPaths);
 
   afterEach(() => {
-    mockGetLibraryPaths.mockReturnValue([]);
+    mockGetLibraryPaths.mockResolvedValue([]);
   });
 
   it("라이브러리별로 DB에 저장된 게임 용량을 합산한다", async () => {
-    mockGetLibraryPaths.mockReturnValue(["/lib-a", "/lib-b"]);
+    mockGetLibraryPaths.mockResolvedValue(["/lib-a", "/lib-b"]);
     await seedGame(db, { path: "/lib-a/g1", source: "/lib-a", sizeBytes: 100 });
     await seedGame(db, { path: "/lib-a/g2", source: "/lib-a", sizeBytes: 250 });
     await seedGame(db, { path: "/lib-b/g3", source: "/lib-b", sizeBytes: 50 });
@@ -1097,7 +1102,7 @@ describe("getLibraryStorageSizeHandler", () => {
   });
 
   it("용량을 측정하지 않은 게임은 합계에서 빼고 개수로 알린다", async () => {
-    mockGetLibraryPaths.mockReturnValue(["/lib-a"]);
+    mockGetLibraryPaths.mockResolvedValue(["/lib-a"]);
     await seedGame(db, { path: "/lib-a/g1", source: "/lib-a", sizeBytes: 100 });
     await seedGame(db, {
       path: "/lib-a/g2",
@@ -1120,7 +1125,7 @@ describe("getLibraryStorageSizeHandler", () => {
   });
 
   it("게임이 없는 라이브러리도 0으로 포함하고, 등록되지 않은 경로의 게임은 제외한다", async () => {
-    mockGetLibraryPaths.mockReturnValue(["/lib-empty"]);
+    mockGetLibraryPaths.mockResolvedValue(["/lib-empty"]);
     await seedGame(db, {
       path: "/removed/g1",
       source: "/removed",

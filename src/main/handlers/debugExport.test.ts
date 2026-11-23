@@ -32,6 +32,26 @@ vi.mock("os", async (importOriginal) => {
   };
 });
 
+vi.mock("../store.js", () => ({
+  getAllSettings: async () => ({
+    colorTheme: "catppuccin",
+    googleCookie: "anon-cookie",
+  }),
+}));
+
+const mockListLibraryPaths = vi.fn(async () => [
+  {
+    path: "Q:\\Games",
+    disabled: false,
+    offline: true,
+    lastScannedAt: null as string | null,
+    lastGameCount: null as number | null,
+  },
+]);
+vi.mock("../services/library-paths.js", () => ({
+  listLibraryPaths: () => mockListLibraryPaths(),
+}));
+
 const mockReadFile = vi.fn();
 vi.mock("fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("fs/promises")>();
@@ -43,6 +63,7 @@ vi.mock("fs/promises", async (importOriginal) => {
 });
 
 import {
+  buildSettingsDump,
   ISSUE_LOG_MAX_CHARS,
   ISSUE_LOG_MAX_LINES,
   openGitHubIssueHandler,
@@ -161,5 +182,34 @@ describe("openGitHubIssueHandler", () => {
     expect(mockOpenExternal).toHaveBeenCalledWith(
       "https://github.com/qqoro/yasig-menu-plus/issues/new?title=%5BBug%5D+",
     );
+  });
+});
+
+describe("buildSettingsDump", () => {
+  it("설정과 라이브러리 경로를 JSON으로 만들고 쿠키는 그대로 둔다", async () => {
+    const dump = JSON.parse(await buildSettingsDump());
+
+    expect(dump.colorTheme).toBe("catppuccin");
+    expect(dump.googleCookie).toBe("anon-cookie");
+    expect(dump.libraryPaths).toEqual([
+      {
+        path: "Q:\\Games",
+        disabled: false,
+        offline: true,
+        lastScannedAt: null,
+        lastGameCount: null,
+      },
+    ]);
+  });
+});
+
+describe("buildSettingsDump — DB 장애", () => {
+  it("라이브러리 경로 조회가 실패해도 덤프는 만들어지고 에러를 담는다", async () => {
+    mockListLibraryPaths.mockRejectedValueOnce(new Error("no such table"));
+
+    const dump = JSON.parse(await buildSettingsDump());
+
+    expect(dump.colorTheme).toBe("catppuccin");
+    expect(dump.libraryPaths).toEqual({ error: "Error: no such table" });
   });
 });

@@ -76,7 +76,7 @@ export async function checkGameList(
     text,
     library,
     getCodeExtractors(),
-    getTranslationSettings().titleDisplayPriority ??
+    (await getTranslationSettings()).titleDisplayPriority ??
       DEFAULT_TITLE_DISPLAY_PRIORITY,
   );
 

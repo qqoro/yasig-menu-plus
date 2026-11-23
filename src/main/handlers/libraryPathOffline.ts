@@ -4,7 +4,10 @@
 
 import type { IpcMainInvokeEvent } from "electron";
 import { normalizePath } from "../lib/normalize-path.js";
-import { getOfflineLibraryPaths, toggleLibraryPathOffline } from "../store.js";
+import {
+  getOfflineLibraryPaths,
+  toggleLibraryPathOffline,
+} from "../services/library-paths.js";
 
 /**
  * 오프라인 라이브러리 경로 목록 조회 핸들러
@@ -12,7 +15,7 @@ import { getOfflineLibraryPaths, toggleLibraryPathOffline } from "../store.js";
 export async function getOfflineLibraryPathsHandler(
   _event: IpcMainInvokeEvent,
 ): Promise<{ paths: string[] }> {
-  const paths = getOfflineLibraryPaths();
+  const paths = await getOfflineLibraryPaths();
   return { paths };
 }
 
@@ -24,6 +27,6 @@ export async function toggleLibraryPathOfflineHandler(
   { path }: { path: string },
 ): Promise<{ path: string; isOffline: boolean }> {
   const normalizedPath = normalizePath(path);
-  const isOffline = toggleLibraryPathOffline(normalizedPath);
+  const isOffline = await toggleLibraryPathOffline(normalizedPath);
   return { path: normalizedPath, isOffline };
 }

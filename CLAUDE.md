@@ -103,7 +103,7 @@ yasig-menu-plus/
 │   │   ├── main.ts        # App entry point, window creation
 │   │   ├── preload.ts     # Preload script (bundled as CJS at build time)
 │   │   ├── events.ts      # IPC event type definitions
-│   │   ├── store.ts       # electron-store schema & accessors
+│   │   ├── store.ts       # Settings schema & async accessors (DB `settings` table)
 │   │   ├── constants.ts   # Shared main-process constants
 │   │   ├── db/            # Database management
 │   │   │   ├── db-manager.ts  # DB init, migrations
@@ -229,6 +229,8 @@ Major tables:
 - `makers`: Makers/circles
 - `categories`: Categories
 - `gameMakers`, `gameCategories`: Game-relation tables (M:N)
+- `settings`: App settings as key-value JSON (see §6)
+- `library_paths`: Registered library paths with per-path disabled/offline flags and scan history (see §6)
 
 **Migration naming**: `YYYYMMDDHHMMSS_description.ts` (e.g., `20250210000000_init.ts`)
 
@@ -273,14 +275,18 @@ Collectors in `src/main/collectors/` fetch game info from external sites:
    - Packages `build/` folder as ASAR
    - Copies `src/main/static` → app internal `static/`
 
-### 6. Settings Store (electron-store)
+### 6. Settings Store (DB)
 
-- **File location**: `app.getPath('userData')/settings.json`
-- **Type-safe**: Schema defined in `src/main/store.ts` (`StoreSchema`)
-- **Access functions**: Individual getters/setters for each setting (e.g., `getLibraryPaths()`, `setTranslationSettings()`)
-- **Deep merge**: `updateSettings()` performs deep merge for partial updates
-- **Library scan history**: `libraryScanHistory` stores scan info per path (lastScannedAt, lastGameCount)
-- **Key settings**: `excludedExecutables` (실행 제외 목록), `translationSettings`, `thumbnailSettings` (블러), `autoScanOnStartup`, `scanOnFocus`, `colorTheme`, `scanDepth` (기본 5), `disabledLibraryPaths`, `offlineLibraryPaths`, `enableNonGameContent`, `enableGoogleCollector`, `mediaPlayerSettings`, `lastRenameTemplate`, `mcpSettings` (AI 연동: `enabled` 기본 false, `port` 기본 38210)
+Settings live in SQLite, not in a JSON file. electron-store was removed.
+
+- **General settings**: `settings(key TEXT PK, value TEXT NOT NULL CHECK (json_valid(value)))` key-value table, accessed through `src/main/store.ts`. A missing row means "use the default" (`DEFAULTS`); writing `undefined` deletes the row
+- **All accessors are async** (Knex). A missing `await` on a boolean getter (`if (!getEnableGoogleCollector())`) type-checks fine but is always truthy — check call sites by hand
+- **Read errors fall back to defaults** (logged) so a failed DB init does not break the startup sequence in `main.ts`
+- **Type-safe**: Schema is `StoreSchema` in `store.ts`; `SETTINGS_KEYS` lists every key (a `Record<keyof StoreSchema, true>` so adding a key without listing it is a type error). `getAllSettings()` / `updateSettings()` (deep merge, one transaction) ignore keys outside it
+- **Library paths are not settings**: `library_paths(path TEXT PK COLLATE NOCASE, disabled, offline, last_scanned_at, last_game_count)`, accessed only through `src/main/services/library-paths.ts`. One row per path, so deleting the row also drops its disabled/offline flags and scan history. List order is insertion order (`rowid`). Path comparison is left to `COLLATE NOCASE`. This module throws on DB errors instead of returning `[]` — an empty list would look like the user's library vanished. Toggling an unregistered path throws
+- **Legacy import**: `src/main/services/settings-import.ts` runs once at startup (right after migrations) and moves an existing `userData/settings.json` into the two tables, item by item (a bad item is skipped, never blocks startup), then renames it to `settings.json.bak` (unparseable → `settings.json.corrupt`). Completion is the `settingsImportedAt` row in `settings`, not "the table is empty"
+- **Dev mode**: the dev settings file (`%APPDATA%/Electron/settings.json`) is shared by every checkout while `dev.sqlite3` is per folder, so only the first folder to launch imports it
+- **Key settings**: `excludedExecutables` (실행 제외 목록), `translationSettings`, `thumbnailSettings` (블러), `autoScanOnStartup`, `scanOnFocus`, `colorTheme`, `scanDepth` (기본 5), `enableNonGameContent`, `enableGoogleCollector`, `mediaPlayerSettings`, `lastRenameTemplate`, `mcpSettings` (AI 연동: `enabled` 기본 false, `port` 기본 38210)
 
 ### 7. Thumbnail Management
 
@@ -324,6 +330,8 @@ Centralized query key management in `src/renderer/queryKeys.ts`:
 - **ChangelogService**: Fetches release notes from GitHub
 - **translator / google-translator / translation-manager**: Title translation pipeline
 - **user-game-data**: Maps user game data between DB and application layer
+- **library-paths**: The only access point for the `library_paths` table (see §6)
+- **settings-import**: One-time `settings.json` → DB import at startup (see §6)
 - **cheat-injector**: Injects/restores RPG Maker MV/MZ cheat plugin ([paramonos plugin](https://github.com/paramonos/RPG-Maker-MV-MZ-Cheat-UI-Plugin)) — v2 bundle: backs up the original `main.js`, adds only the plugin's official loader to it (preserving each game's own startup code), then copies the bundle from `src/main/cheat/mv|mz` (MV → `www/`, MZ → game root). Existing cheat files are backed up and restored if injection fails
 
 ### 11. Folder Scanning (Worker Thread)

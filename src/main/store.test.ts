@@ -1,37 +1,23 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Knex } from "knex";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createTestDb } from "./db/test-utils.js";
 
 /**
- * store 모듈 단위 테스트
- * 실행: pnpm test -- src/main/store.test.ts
+ * store 모듈 단위 테스트 (DB settings 테이블 기반)
+ * 실행: pnpm test src/main/store.test.ts
  *
- * electron-store, electron app, logger, normalizePath를 모킹하여
- * 인메모리 상태로 store 로직을 검증한다.
+ * 라이브러리 경로 관련 동작은 services/library-paths.test.ts에서 검증한다.
  */
 
-// 인메모리 electron-store 모킹 (defaults 옵션 지원)
-vi.mock("electron-store", () => {
-  return {
-    default: class {
-      private data: Record<string, unknown> = {};
-      constructor(opts?: { defaults?: Record<string, unknown> }) {
-        this.data = { ...opts?.defaults };
-      }
-      get(key: string) {
-        return this.data[key];
-      }
-      set(key: string, value: unknown) {
-        this.data[key] = value;
-      }
-    },
-  };
-});
+const dbRef: { current: Knex | null } = { current: null };
 
-// electron app 모킹
-vi.mock("electron", () => ({
-  app: { getPath: () => "/mock/userData" },
+vi.mock("./db/db-manager.js", () => ({
+  get db() {
+    return dbRef.current!;
+  },
+  dbManager: { getKnex: () => dbRef.current! },
 }));
 
-// logger 모킹
 vi.mock("./utils/logger.js", () => ({
   createLogger: () => ({
     info: vi.fn(),
@@ -41,125 +27,144 @@ vi.mock("./utils/logger.js", () => ({
   }),
 }));
 
-// normalizePath를 identity 함수로 모킹
-vi.mock("./lib/normalize-path.js", () => ({
-  normalizePath: (p: string) => p,
-}));
+import {
+  addExcludedExecutable,
+  getAllSettings,
+  getAutoScanOnStartup,
+  getExcludedExecutables,
+  getMcpSettings,
+  getScanDepth,
+  getTranslationSettings,
+  getViewedHelpCards,
+  markHelpCardsViewed,
+  removeExcludedExecutable,
+  setAutoScanOnStartup,
+  setGoogleCollectorIgnoreUntil,
+  getGoogleCollectorIgnoreUntil,
+  setSetting,
+  setTranslationSettings,
+  updateSettings,
+} from "./store.js";
 
-let store: typeof import("./store.js");
+let db: Knex;
 
 beforeEach(async () => {
-  // 매 테스트마다 store 모듈(및 lazy storeInstance)을 초기화
-  vi.resetModules();
-  store = await import("./store.js");
+  db = await createTestDb();
+  dbRef.current = db;
 });
 
-// ============================================
-// removeLibraryPath — 고아 엔트리 정리
-// ============================================
-describe("removeLibraryPath — 고아 엔트리 정리", () => {
-  it("라이브러리 경로와 함께 disabledLibraryPaths에서도 해당 경로를 제거한다", () => {
-    store.addLibraryPath("/games/a");
-    store.addLibraryPath("/games/b");
-    store.setDisabledLibraryPaths(["/games/a", "/games/b"]);
+afterEach(async () => {
+  await db.destroy();
+});
 
-    store.removeLibraryPath("/games/b");
-
-    expect(store.getLibraryPaths()).toEqual(["/games/a"]);
-    expect(store.getDisabledLibraryPaths()).toEqual(["/games/a"]);
+describe("조회·저장", () => {
+  it("행이 없으면 기본값", async () => {
+    expect(await getScanDepth()).toBe(5);
+    expect(await getAutoScanOnStartup()).toBe(false);
+    expect(await getMcpSettings()).toEqual({ enabled: false, port: 38210 });
   });
 
-  it("offlineLibraryPaths에서도 해당 경로를 제거한다", () => {
-    store.addLibraryPath("/games/a");
-    store.addLibraryPath("/games/b");
-    store.setOfflineLibraryPaths(["/games/b"]);
-
-    store.removeLibraryPath("/games/b");
-
-    expect(store.getLibraryPaths()).toEqual(["/games/a"]);
-    expect(store.getOfflineLibraryPaths()).toEqual([]);
+  it("저장 후 조회", async () => {
+    await setAutoScanOnStartup(true);
+    expect(await getAutoScanOnStartup()).toBe(true);
   });
 
-  it("삭제 대상이 아닌 disabled/offline 경로는 유지한다", () => {
-    store.addLibraryPath("/games/a");
-    store.addLibraryPath("/games/b");
-    store.setDisabledLibraryPaths(["/games/a"]);
-    store.setOfflineLibraryPaths(["/games/a"]);
-
-    store.removeLibraryPath("/games/b");
-
-    expect(store.getDisabledLibraryPaths()).toEqual(["/games/a"]);
-    expect(store.getOfflineLibraryPaths()).toEqual(["/games/a"]);
+  it("undefined를 저장하면 행이 지워지고 기본값으로 돌아감", async () => {
+    await setGoogleCollectorIgnoreUntil("2026-11-23T00:00:00.000Z");
+    expect(await getGoogleCollectorIgnoreUntil()).toBe(
+      "2026-11-23T00:00:00.000Z",
+    );
+    await setGoogleCollectorIgnoreUntil(undefined);
+    expect(await getGoogleCollectorIgnoreUntil()).toBeUndefined();
+    expect(
+      await db("settings").where({ key: "googleCollectorIgnoreUntil" }).first(),
+    ).toBeUndefined();
   });
 
-  it("존재하지 않는 경로를 삭제해도 나머지 상태는 보존된다", () => {
-    store.addLibraryPath("/games/a");
-    store.setDisabledLibraryPaths(["/games/a"]);
-
-    store.removeLibraryPath("/games/unknown");
-
-    expect(store.getLibraryPaths()).toEqual(["/games/a"]);
-    expect(store.getDisabledLibraryPaths()).toEqual(["/games/a"]);
+  it("getAllSettings는 저장값과 기본값을 합침", async () => {
+    await setSetting("colorTheme", "catppuccin");
+    const all = await getAllSettings();
+    expect(all.colorTheme).toBe("catppuccin");
+    expect(all.scanDepth).toBe(5);
   });
 
-  it("리포트 시나리오: 둘 다 off인 상태에서 하나를 삭제하면 고아 엔트리가 남지 않는다", () => {
-    // 경로 a, b 모두 비활성화
-    store.addLibraryPath("/games/a");
-    store.addLibraryPath("/games/b");
-    store.setDisabledLibraryPaths(["/games/a", "/games/b"]);
-
-    // b 삭제
-    store.removeLibraryPath("/games/b");
-
-    // a는 여전히 존재하며 disabled 상태 유지 (UI에서 복구 가능해야 함)
-    expect(store.getLibraryPaths()).toEqual(["/games/a"]);
-    expect(store.getDisabledLibraryPaths()).toEqual(["/games/a"]);
-    // b는 고아 엔트리로 남지 않음
-    expect(store.getDisabledLibraryPaths()).not.toContain("/games/b");
+  it("getAllSettings는 StoreSchema 밖의 키를 포함하지 않음", async () => {
+    await db("settings").insert({ key: "settingsImportedAt", value: '"x"' });
+    const all = await getAllSettings();
+    expect(all).not.toHaveProperty("settingsImportedAt");
+    expect(all).not.toHaveProperty("libraryPaths");
   });
 });
 
-// ============================================
-// setAllLibraryPathsDisabled — 일괄 활성화/비활성화
-// ============================================
-describe("setAllLibraryPathsDisabled — 일괄 활성화/비활성화", () => {
-  it("enabled=true면 disabledLibraryPaths를 비운다", () => {
-    store.addLibraryPath("/games/a");
-    store.addLibraryPath("/games/b");
-    store.setDisabledLibraryPaths(["/games/a"]);
-
-    const result = store.setAllLibraryPathsDisabled(true);
-
-    expect(store.getDisabledLibraryPaths()).toEqual([]);
-    expect(result).toEqual([]);
+describe("updateSettings", () => {
+  it("updateSettings는 중첩 객체를 deep merge", async () => {
+    await setTranslationSettings({
+      showTranslated: false,
+      autoTranslate: true,
+    });
+    await updateSettings({
+      translationSettings: { autoTranslate: false } as any,
+    });
+    expect(await getTranslationSettings()).toMatchObject({
+      showTranslated: false,
+      autoTranslate: false,
+    });
   });
 
-  it("enabled=false면 모든 libraryPaths를 disabledLibraryPaths로 설정한다", () => {
-    store.addLibraryPath("/games/a");
-    store.addLibraryPath("/games/b");
-    store.setDisabledLibraryPaths(["/games/a"]);
+  it("경로 키는 updateSettings에서 무시", async () => {
+    await updateSettings({ libraryPaths: ["Q:\\Games"] } as any);
+    expect(
+      await db("settings").where({ key: "libraryPaths" }).first(),
+    ).toBeUndefined();
+  });
+});
 
-    const result = store.setAllLibraryPathsDisabled(false);
+describe("DB 에러", () => {
+  it("DB 에러 시 기본값 반환", async () => {
+    await db.schema.dropTable("settings");
+    await expect(getMcpSettings()).resolves.toEqual({
+      enabled: false,
+      port: 38210,
+    });
+    await expect(getAllSettings()).resolves.toMatchObject({ scanDepth: 5 });
+  });
+});
 
-    expect(store.getDisabledLibraryPaths()).toEqual(["/games/a", "/games/b"]);
-    expect(result).toEqual(["/games/a", "/games/b"]);
+describe("목록형 설정", () => {
+  it("addExcludedExecutable / removeExcludedExecutable", async () => {
+    await addExcludedExecutable("Tool.exe");
+    await addExcludedExecutable("tool.exe");
+    const afterAdd = await getExcludedExecutables();
+    expect(afterAdd.filter((e) => e.toLowerCase() === "tool.exe")).toEqual([
+      "Tool.exe",
+    ]);
+
+    await removeExcludedExecutable("TOOL.EXE");
+    expect(await getExcludedExecutables()).not.toContain("Tool.exe");
   });
 
-  it("enabled=false일 때 libraryPaths가 비어 있으면 빈 배열을 반환한다", () => {
-    const result = store.setAllLibraryPathsDisabled(false);
-
-    expect(store.getDisabledLibraryPaths()).toEqual([]);
-    expect(result).toEqual([]);
+  it("markHelpCardsViewed는 중복 없이 누적", async () => {
+    await markHelpCardsViewed(["a"]);
+    await markHelpCardsViewed(["a", "b"]);
+    expect(await getViewedHelpCards()).toEqual(["a", "b"]);
   });
+});
 
-  it("enabled=false로 전환 후 다시 true로 전환하면 모두 활성화된다", () => {
-    store.addLibraryPath("/games/a");
-    store.addLibraryPath("/games/b");
+describe("동시 updateSettings", () => {
+  it("같은 중첩 키를 동시에 바꿔도 두 변경이 모두 남는다", async () => {
+    await setTranslationSettings({
+      showTranslated: true,
+      autoTranslate: false,
+    });
 
-    store.setAllLibraryPathsDisabled(false);
-    expect(store.getDisabledLibraryPaths()).toHaveLength(2);
+    await Promise.all([
+      updateSettings({ translationSettings: { autoTranslate: true } as any }),
+      updateSettings({ translationSettings: { showTranslated: false } as any }),
+    ]);
 
-    store.setAllLibraryPathsDisabled(true);
-    expect(store.getDisabledLibraryPaths()).toEqual([]);
+    expect(await getTranslationSettings()).toMatchObject({
+      showTranslated: false,
+      autoTranslate: true,
+    });
   });
 });

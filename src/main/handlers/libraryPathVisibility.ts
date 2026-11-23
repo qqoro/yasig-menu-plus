@@ -4,7 +4,7 @@ import {
   getDisabledLibraryPaths,
   setAllLibraryPathsDisabled,
   toggleLibraryPathDisabled,
-} from "../store.js";
+} from "../services/library-paths.js";
 import type { IpcMainEventMap, IpcRendererEventMap } from "../events.js";
 
 /**
@@ -13,7 +13,7 @@ import type { IpcMainEventMap, IpcRendererEventMap } from "../events.js";
 export async function getDisabledLibraryPathsHandler(
   _event: IpcMainInvokeEvent,
 ): Promise<{ paths: string[] }> {
-  const paths = getDisabledLibraryPaths();
+  const paths = await getDisabledLibraryPaths();
   return { paths };
 }
 
@@ -25,7 +25,7 @@ export async function toggleLibraryPathVisibilityHandler(
   { path }: { path: string },
 ): Promise<{ path: string; isDisabled: boolean }> {
   const normalizedPath = normalizePath(path);
-  const isDisabled = toggleLibraryPathDisabled(normalizedPath);
+  const isDisabled = await toggleLibraryPathDisabled(normalizedPath);
   return { path: normalizedPath, isDisabled };
 }
 
@@ -38,6 +38,6 @@ export async function setAllLibraryPathsDisabledHandler(
   _event: IpcMainInvokeEvent,
   { enabled }: IpcRendererEventMap["setAllLibraryPathsDisabled"],
 ): Promise<IpcMainEventMap["allLibraryPathsDisabledSet"]> {
-  const disabledPaths = setAllLibraryPathsDisabled(enabled);
+  const disabledPaths = await setAllLibraryPathsDisabled(enabled);
   return { enabled, disabledPaths };
 }

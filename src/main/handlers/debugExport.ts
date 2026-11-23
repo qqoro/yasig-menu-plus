@@ -13,6 +13,8 @@ import os from "os";
 import { join, resolve } from "path";
 import { db } from "../db/db-manager.js";
 import type { IpcMainEventMap, IpcRendererEventMap } from "../events.js";
+import { listLibraryPaths } from "../services/library-paths.js";
+import { getAllSettings } from "../store.js";
 import { wrapIpcHandler } from "../utils/ipc-wrapper.js";
 
 /**
@@ -38,10 +40,19 @@ function getDbPath(): string {
 }
 
 /**
- * 설정 파일 경로 반환
+ * 디버그 파일에 넣을 설정 덤프 (DB settings + 라이브러리 경로)
+ * 쿠키는 로그인하지 않은 익명 세션 값이라 가리지 않는다
  */
-function getSettingsPath(): string {
-  return resolve(app.getPath("userData"), "settings.json");
+export async function buildSettingsDump(): Promise<string> {
+  const settings = await getAllSettings();
+  // 경로 모듈은 DB 에러를 던진다 — DB가 고장 났을 때도 디버그 파일은 만들어져야 하므로 에러를 담는다
+  let libraryPaths: unknown;
+  try {
+    libraryPaths = await listLibraryPaths();
+  } catch (error) {
+    libraryPaths = { error: String(error) };
+  }
+  return JSON.stringify({ ...settings, libraryPaths }, null, 2);
 }
 
 /**
@@ -99,7 +110,6 @@ function buildSystemInfoTable(): string {
  */
 async function generateSystemInfo(): Promise<string> {
   const dbPath = getDbPath();
-  const settingsPath = getSettingsPath();
   const logPath = getLogPath();
   const userDataPath = app.getPath("userData");
 
@@ -134,7 +144,6 @@ async function generateSystemInfo(): Promise<string> {
     `| 항목 | 경로 |`,
     `|------|------|`,
     `| userData | ${userDataPath} |`,
-    `| 설정 파일 | ${settingsPath} (${(await pathExists(settingsPath)) ? "존재" : "없음"}) |`,
     `| DB 파일 | ${dbPath} (${(await pathExists(dbPath)) ? "존재" : "없음"}) |`,
     `| 로그 파일 | ${logPath} (${(await pathExists(logPath)) ? "존재" : "없음"}) |`,
     "",
@@ -183,6 +192,7 @@ export const exportDebugDataHandler = wrapIpcHandler(
       // 2. system-info.md 생성
       const systemInfo = await generateSystemInfo();
       await writeFile(tempInfoPath, systemInfo, "utf-8");
+      const settingsDump = await buildSettingsDump();
 
       // 3. ZIP 압축 생성
       await new Promise<void>((resolvePromise, rejectPromise) => {
@@ -202,9 +212,8 @@ export const exportDebugDataHandler = wrapIpcHandler(
         // system-info.md 추가
         archive.file(tempInfoPath, { name: "system-info.md" });
 
-        // settings.json 추가 (있으면)
-        const settingsPath = getSettingsPath();
-        archive.file(settingsPath, { name: "settings.json" });
+        // 설정 덤프 추가 (DB settings + 라이브러리 경로)
+        archive.append(settingsDump, { name: "settings.json" });
 
         // main.log 추가 (있으면)
         const logPath = getLogPath();

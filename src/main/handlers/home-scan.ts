@@ -22,10 +22,12 @@ import { EXECUTABLE_EXTENSIONS } from "../lib/scan-logic.js";
 import {
   getEnableNonGameContent,
   getExcludedExecutables as getExcludedExecutablesFromStore,
-  getOfflineLibraryPaths,
   getScanDepth,
-  updateLibraryScanHistory,
 } from "../store.js";
+import {
+  getOfflineLibraryPaths,
+  updateLibraryScanHistory,
+} from "../services/library-paths.js";
 import { deleteImage } from "../utils/downloader.js";
 import { toAbsolutePath } from "../utils/image-path.js";
 import { wrapIpcHandler } from "../utils/ipc-wrapper.js";
@@ -65,7 +67,7 @@ export async function findExecutables(folderPath: string): Promise<string[]> {
     const executables: string[] = [];
 
     // 스토어에서 실행 제외 목록 가져오기
-    const excludedList = getExcludedExecutablesFromStore();
+    const excludedList = await getExcludedExecutablesFromStore();
 
     for (const entry of entries) {
       if (!entry.isFile()) continue;
@@ -149,12 +151,12 @@ export async function scanFolder(
     const foundPaths = new Set<string>();
 
     // 비게임 콘텐츠 인식 설정 로드
-    const enableNonGameContent = getEnableNonGameContent();
+    const enableNonGameContent = await getEnableNonGameContent();
 
     // Worker Thread에서 스캔 실행
     const candidates = await runScanWorker(
       sourcePath,
-      getScanDepth(),
+      await getScanDepth(),
       enableNonGameContent,
     );
 
@@ -290,7 +292,7 @@ export async function scanFolder(
     const addedCount = inserts.length;
 
     // 오프라인 경로는 삭제 로직 스킵 (일시적 접근 불가로 인한 삭제 방지)
-    const offlinePaths = getOfflineLibraryPaths();
+    const offlinePaths = await getOfflineLibraryPaths();
     if (
       offlinePaths.some((op) => op.toLowerCase() === sourcePath.toLowerCase())
     ) {
@@ -338,7 +340,7 @@ export async function scanFolder(
       .where("source", sourcePath)
       .count("* as count")
       .first()) as { count: bigint } | undefined;
-    updateLibraryScanHistory(sourcePath, Number(totalGames?.count ?? 0));
+    await updateLibraryScanHistory(sourcePath, Number(totalGames?.count ?? 0));
 
     log.info(
       `스캔 완료 (${sourcePath}): 신규 ${addedCount}, 변경 ${updates.length}, 스킵 ${skippedCount}(용량 측정 ${sizeUpdates.length}), 삭제 ${deletedCount}, ${Date.now() - startedAt}ms`,
@@ -435,7 +437,9 @@ export const refreshListHandler = wrapIpcHandler(
 export async function countUnmeasuredSizeGames(
   sourcePaths: string[],
 ): Promise<number> {
-  const offlinePaths = getOfflineLibraryPaths().map((p) => p.toLowerCase());
+  const offlinePaths = (await getOfflineLibraryPaths()).map((p) =>
+    p.toLowerCase(),
+  );
   const targetPaths = sourcePaths.filter(
     (p) => !offlinePaths.includes(p.toLowerCase()),
   );

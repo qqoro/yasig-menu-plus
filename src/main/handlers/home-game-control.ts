@@ -22,9 +22,9 @@ import {
   addExcludedExecutable,
   getExcludedExecutables as getExcludedExecutablesFromStore,
   getMediaPlayerSettings,
-  getOfflineLibraryPaths,
   removeExcludedExecutable,
 } from "../store.js";
+import { getOfflineLibraryPaths } from "../services/library-paths.js";
 import { validateDirectoryPath, validatePath } from "../utils/validator.js";
 import { wrapIpcHandler } from "../utils/ipc-wrapper.js";
 import { createLogger } from "../utils/logger.js";
@@ -117,7 +117,7 @@ export async function executeGameLaunch(
 
   // 오프라인 경로 안내: 경로가 존재하지 않고 오프라인 경로인 경우 친화적 메시지
   if (!(await pathExists(path))) {
-    const offlinePaths = getOfflineLibraryPaths();
+    const offlinePaths = await getOfflineLibraryPaths();
     const game = await db("games").where("path", path).select("source").first();
     if (
       game &&
@@ -169,7 +169,7 @@ export async function executeGameLaunch(
     }
     log.info(`실행 파일이 없어 미디어 재생으로 대체: ${mediaFile}`);
 
-    const playerSettings = getMediaPlayerSettings();
+    const playerSettings = await getMediaPlayerSettings();
     const isAudio = isAudioFile(mediaFile);
     const playerPath = isAudio
       ? playerSettings.audioPlayerPath
@@ -348,7 +348,7 @@ export async function getExcludedExecutablesHandler(
   _event: IpcMainInvokeEvent,
   _payload: IpcRendererEventMap["getExcludedExecutables"],
 ): Promise<IpcMainEventMap["excludedExecutables"]> {
-  const executables = getExcludedExecutablesFromStore();
+  const executables = await getExcludedExecutablesFromStore();
   return { executables };
 }
 
@@ -370,7 +370,7 @@ export async function addExcludedExecutableHandler(
 
   const fileName = toExecutableFileName(executable);
 
-  addExcludedExecutable(fileName);
+  await addExcludedExecutable(fileName);
   return { executable: fileName };
 }
 
@@ -382,7 +382,7 @@ export async function removeExcludedExecutableHandler(
   payload: IpcRendererEventMap["removeExcludedExecutable"],
 ): Promise<IpcMainEventMap["excludedExecutableRemoved"]> {
   const { executable } = payload;
-  removeExcludedExecutable(executable);
+  await removeExcludedExecutable(executable);
   return { executable };
 }
 

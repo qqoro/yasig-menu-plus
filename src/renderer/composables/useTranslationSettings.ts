@@ -1,7 +1,7 @@
 /**
  * 번역 설정 컴포저블
  *
- * electron-store에서 번역 설정을 읽어옵니다
+ * main 설정(DB settings 테이블)에서 번역 설정을 읽어옵니다
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";

@@ -43,11 +43,22 @@ vi.mock("../../store.js", () => ({
   }),
   DEFAULT_TITLE_DISPLAY_PRIORITY: ["translated", "collected", "original"],
   getExcludedExecutables: () => [],
-  getLibraryPaths: () => ["/library/path"],
-  getDisabledLibraryPaths: () => [],
-  getOfflineLibraryPaths: () => [],
   getScanDepth: () => 5,
   getEnableNonGameContent: () => false,
+}));
+vi.mock("../../services/library-paths.js", () => ({
+  listLibraryPaths: async () => [
+    {
+      path: "/library/path",
+      disabled: false,
+      offline: false,
+      lastScannedAt: null,
+      lastGameCount: null,
+    },
+  ],
+  getLibraryPaths: async () => ["/library/path"],
+  getDisabledLibraryPaths: async () => [],
+  getOfflineLibraryPaths: async () => [],
 }));
 vi.mock("../../utils/downloader.js", () => ({
   deleteImage: vi.fn(),

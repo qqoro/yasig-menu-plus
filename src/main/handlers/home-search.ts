@@ -16,9 +16,9 @@ import {
   KOREAN_PREFIXES,
   normalizeToEnglish,
 } from "../lib/search-prefix.js";
+import { getOfflineLibraryPaths } from "../services/library-paths.js";
 import {
   DEFAULT_TITLE_DISPLAY_PRIORITY,
-  getOfflineLibraryPaths,
   getTranslationSettings,
 } from "../store.js";
 import {
@@ -155,7 +155,7 @@ export async function searchGames(
   }
 
   // 오프라인 경로는 존재 여부 검증 우회
-  const offlinePaths = getOfflineLibraryPaths();
+  const offlinePaths = await getOfflineLibraryPaths();
   const validPaths: string[] = [];
   for (const p of sourcePaths) {
     if (offlinePaths.some((op) => op.toLowerCase() === p.toLowerCase())) {
@@ -384,7 +384,7 @@ export async function searchGames(
   switch (sortBy) {
     case "title": {
       const priority =
-        getTranslationSettings().titleDisplayPriority ??
+        (await getTranslationSettings()).titleDisplayPriority ??
         DEFAULT_TITLE_DISPLAY_PRIORITY;
       const orderExpr = buildTitleOrderParts(priority);
       query = query.orderByRaw(`${orderExpr} ${order}`);
@@ -507,7 +507,7 @@ export async function getRandomGameHandler(
   const { sourcePaths, searchQuery } = payload;
 
   // 오프라인 경로는 존재 여부 검증 우회
-  const offlinePaths = getOfflineLibraryPaths();
+  const offlinePaths = await getOfflineLibraryPaths();
   const validPaths: string[] = [];
   for (const p of sourcePaths) {
     if (offlinePaths.some((op) => op.toLowerCase() === p.toLowerCase())) {

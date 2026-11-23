@@ -49,19 +49,12 @@ vi.mock("../../store.js", () => ({
     titleDisplayPriority: ["translated", "collected", "original"],
   }),
   getExcludedExecutables: () => [],
-  getLibraryPaths: () => [],
   getScanDepth: () => 5,
   DEFAULT_TITLE_DISPLAY_PRIORITY: ["translated", "collected", "original"],
   addExcludedExecutable: vi.fn(),
   removeExcludedExecutable: vi.fn(),
-  addLibraryPath: vi.fn(),
-  removeLibraryPath: vi.fn(),
-  removeLibraryScanHistory: vi.fn(),
-  updateLibraryScanHistory: vi.fn(),
   getLastRefreshedAt: vi.fn(),
   setLastRefreshedAt: vi.fn(),
-  getAllLibraryScanHistory: vi.fn(),
-  getLibraryScanHistory: vi.fn(),
 }));
 
 // worker/서비스/유틸 모킹

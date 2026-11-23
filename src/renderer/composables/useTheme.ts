@@ -3,7 +3,7 @@
  *
  * - 컬러 테마 CSS 동적 로드
  * - 라이트/다크 모드 관리
- * - electron-store와 동기화
+ * - main 설정(DB settings 테이블)과 동기화
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";

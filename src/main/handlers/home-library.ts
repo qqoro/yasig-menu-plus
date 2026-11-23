@@ -14,16 +14,14 @@ import type { IpcMainEventMap, IpcRendererEventMap } from "../events.js";
 import { normalizePath } from "../lib/normalize-path.js";
 import { isJobRunning } from "../services/job-registry.js";
 import {
-  addLibraryPath as addLibraryPathToStore,
+  addLibraryPath as addLibraryPathToDb,
   getAllLibraryScanHistory,
-  getLastRefreshedAt,
   getLibraryPaths,
   getLibraryScanHistory,
-  getOfflineLibraryPaths,
-  removeLibraryPath as removeLibraryPathFromStore,
-  removeLibraryScanHistory,
-  setLastRefreshedAt,
-} from "../store.js";
+  listLibraryPaths,
+  removeLibraryPath as removeLibraryPathFromDb,
+} from "../services/library-paths.js";
+import { getLastRefreshedAt, setLastRefreshedAt } from "../store.js";
 import { deleteImage } from "../utils/downloader.js";
 import { toAbsolutePath } from "../utils/image-path.js";
 import { wrapIpcHandler } from "../utils/ipc-wrapper.js";
@@ -60,16 +58,18 @@ export async function getLibraryPathsHandler(
   _event: IpcMainInvokeEvent,
   _payload: IpcRendererEventMap["getLibraryPaths"],
 ): Promise<IpcMainEventMap["libraryPaths"]> {
-  const paths = getLibraryPaths();
+  const paths = await getLibraryPaths();
   return { paths };
 }
 
 /**
- * 라이브러리 경로를 정규화해 설정에 등록 (IPC와 MCP가 공유)
+ * 라이브러리 경로를 정규화해 등록 (IPC와 MCP가 공유)
  */
-export function registerLibraryPath(path: string): { path: string } {
+export async function registerLibraryPath(
+  path: string,
+): Promise<{ path: string }> {
   const normalizedPath = normalizePath(path);
-  addLibraryPathToStore(normalizedPath);
+  await addLibraryPathToDb(normalizedPath);
   return { path: normalizedPath };
 }
 
@@ -136,11 +136,8 @@ export const removeLibraryPathHandler = wrapIpcHandler(
       }
     }
 
-    // 설정에서 경로 제거
-    removeLibraryPathFromStore(normalizedPath);
-
-    // 스캔 기록 삭제
-    removeLibraryScanHistory(normalizedPath);
+    // 경로 제거 (비활성·오프라인·스캔 기록도 함께 삭제됨)
+    await removeLibraryPathFromDb(normalizedPath);
 
     return { path: normalizedPath, deletedGameCount };
   },
@@ -153,7 +150,7 @@ export async function setLastRefreshedHandler(
   _event: IpcMainInvokeEvent,
   payload: IpcRendererEventMap["lastRefreshedSet"],
 ): Promise<void> {
-  setLastRefreshedAt(payload.timestamp);
+  await setLastRefreshedAt(payload.timestamp);
 }
 
 /**
@@ -163,7 +160,7 @@ export async function getLastRefreshedHandler(
   _event: IpcMainInvokeEvent,
   _payload: IpcRendererEventMap["lastRefreshedGet"],
 ): Promise<IpcMainEventMap["lastRefreshedLoaded"]> {
-  const timestamp = getLastRefreshedAt();
+  const timestamp = await getLastRefreshedAt();
   return { timestamp: timestamp ?? null };
 }
 
@@ -174,7 +171,7 @@ export async function getLastRefreshedHandler(
  * 폴더 mtime으로 빠르게 변경 여부 확인
  */
 async function hasLibraryChanges(libraryPath: string): Promise<boolean> {
-  const history = getLibraryScanHistory(libraryPath);
+  const history = await getLibraryScanHistory(libraryPath);
 
   // 기록이 없으면 변경 있음 (처음 스캔)
   if (!history) return true;
@@ -195,7 +192,7 @@ export async function getLibraryScanHistoryHandler(
   payload: IpcRendererEventMap["getLibraryScanHistory"],
 ): Promise<IpcMainEventMap["libraryScanHistory"]> {
   const { path } = payload;
-  const history = getLibraryScanHistory(path);
+  const history = await getLibraryScanHistory(path);
   return { path, history: history ?? null };
 }
 
@@ -206,7 +203,7 @@ export async function getAllLibraryScanHistoryHandler(
   _event: IpcMainInvokeEvent,
   _payload: IpcRendererEventMap["getAllLibraryScanHistory"],
 ): Promise<IpcMainEventMap["allLibraryScanHistory"]> {
-  const history = getAllLibraryScanHistory();
+  const history = await getAllLibraryScanHistory();
   return { history };
 }
 
@@ -238,15 +235,14 @@ export async function autoScanLibraries(): Promise<AutoScanResult> {
   const startTime = performance.now();
 
   try {
-    const paths = getLibraryPaths();
-    if (paths.length === 0) return { addedCount: 0, deletedCount: 0 };
+    const rows = await listLibraryPaths();
+    if (rows.length === 0) return { addedCount: 0, deletedCount: 0 };
 
-    const offlinePaths = getOfflineLibraryPaths();
     let totalAdded = 0;
     let totalDeleted = 0;
-    for (const path of paths) {
+    for (const { path, offline } of rows) {
       // 오프라인 경로는 자동 스캔에서 제외
-      if (offlinePaths.includes(path)) {
+      if (offline) {
         log.debug(`자동 스캔 스킵: 오프라인 경로 — ${path}`);
         continue;
       }
@@ -278,7 +274,7 @@ export async function autoScanLibraries(): Promise<AutoScanResult> {
 
     // 변경 사항 있으면 마지막 갱신 시간 업데이트
     if (totalAdded > 0 || totalDeleted > 0) {
-      setLastRefreshedAt(new Date().toISOString());
+      await setLastRefreshedAt(new Date().toISOString());
     }
 
     const elapsed = performance.now() - startTime;
