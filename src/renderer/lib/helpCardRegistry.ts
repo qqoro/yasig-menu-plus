@@ -9,6 +9,7 @@ export const HELP_CARDS = {
     "getting-started--first-scan",
     "getting-started--folder-structure",
     "getting-started--auto-collect",
+    "getting-started--non-game-content",
   ],
   "game-management": [
     "game-management--launch",

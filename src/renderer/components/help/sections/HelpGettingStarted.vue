@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { FolderPlus, RefreshCw, FolderTree, Sparkles } from "lucide-vue-next";
+import {
+  Film,
+  FolderPlus,
+  RefreshCw,
+  FolderTree,
+  Sparkles,
+} from "lucide-vue-next";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useIsNewCard } from "@/composables/useHelpRedDot";
 
@@ -40,6 +46,9 @@ const isNewCard = useIsNewCard();
           <li>게임이 있는 폴더를 선택합니다.</li>
           <li>여러 폴더를 추가할 수 있습니다.</li>
         </ol>
+        <p class="text-muted-foreground mt-2 text-sm">
+          처음 실행하면 홈 화면에서 바로 폴더를 추가할 수 있어요.
+        </p>
       </CardContent>
     </Card>
 
@@ -89,11 +98,12 @@ const isNewCard = useIsNewCard();
             권장합니다.
           </li>
           <li>
-            폴더명에 접두어(예:
+            폴더명에 작품 코드(예:
             <kbd
               class="bg-muted text-muted-foreground inline-flex min-w-8 items-center justify-center rounded border px-1.5 py-0.5 text-xs font-medium"
               >RJ123456</kbd
-            >)를 포함하면 자동으로 정보를 수집합니다.
+            >, FANZA·Steam·itch.io·VNDB 코드)를 포함하면 자동으로 정보를
+            수집합니다.
           </li>
           <li>압축 파일도 인식됩니다 (ZIP, RAR, 7z 등).</li>
           <li>
@@ -125,6 +135,55 @@ const isNewCard = useIsNewCard();
           <strong class="text-foreground">썸네일 수집</strong> 섹션을
           참고하세요.
         </p>
+      </CardContent>
+    </Card>
+
+    <!-- 5단계: 영상·음성 작품 -->
+    <Card id="getting-started--non-game-content" class="gap-2">
+      <CardHeader class="pb-2">
+        <CardTitle class="flex items-center gap-2 text-sm">
+          <Film :size="16" />
+          5. 영상·음성 작품 관리
+          <span
+            v-if="isNewCard('getting-started--non-game-content')"
+            class="bg-destructive/15 text-destructive rounded px-1 text-[10px] font-semibold"
+          >
+            NEW
+          </span>
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <ul class="text-muted-foreground flex flex-col gap-1.5 text-sm">
+          <li>
+            기본은 꺼져 있고,
+            <strong class="text-foreground">설정 → 비게임 콘텐츠 인식</strong>을
+            켜면 등록돼요.
+          </li>
+          <li class="flex flex-col gap-1">
+            <span>
+              폴더 이름에 작품 코드가 있고, 안에 실행 파일·압축 파일이 없는
+              폴더만 해당돼요.
+            </span>
+            <span class="flex flex-wrap items-center gap-2">
+              <kbd
+                class="bg-muted text-muted-foreground inline-flex items-center rounded border px-1.5 py-0.5 text-xs font-medium"
+                >RJ01234567 [음성]</kbd
+              >
+              <span class="text-foreground">인식</span>
+              <kbd
+                class="bg-muted text-muted-foreground inline-flex items-center rounded border px-1.5 py-0.5 text-xs font-medium"
+                >내 영상 모음</kbd
+              >
+              <span class="text-destructive">인식 안 됨</span>
+            </span>
+          </li>
+          <li>
+            실행하면 폴더 안 첫 번째 미디어 파일을 지정한 플레이어(없으면
+            Windows 기본 앱)로 재생해요.
+          </li>
+          <li>플레이 시간은 기록되지 않고 마지막 실행일만 남아요.</li>
+          <li>썸네일·태그 수집은 게임과 똑같이 작품 코드로 동작해요.</li>
+        </ul>
       </CardContent>
     </Card>
   </div>

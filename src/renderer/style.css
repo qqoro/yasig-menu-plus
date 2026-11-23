@@ -4,6 +4,49 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@keyframes checkbox-check-draw {
+  from {
+    stroke-dashoffset: -24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes checkbox-minus-draw {
+  from {
+    stroke-dashoffset: 14;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* lucide Check 선은 오른쪽 끝에서 시작해서 음수로 시작해야 왼쪽 획부터 그려진다 */
+@utility animate-check-draw {
+  & path {
+    stroke-dasharray: 24;
+    stroke-dashoffset: -24;
+    animation: checkbox-check-draw 0.4s ease forwards;
+  }
+}
+
+@utility animate-minus-draw {
+  & path {
+    stroke-dasharray: 14;
+    stroke-dashoffset: 14;
+    animation: checkbox-minus-draw 0.35s ease forwards;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-check-draw path,
+  .animate-minus-draw path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}
+
 @theme inline {
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);

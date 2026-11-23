@@ -15,6 +15,7 @@ import { ALL_CARD_IDS } from "./lib/helpCardRegistry";
 import { createLogger } from "./lib/logger";
 import { useWindow } from "./composables/useWindow";
 import { useExternalChangeListener } from "./composables/useExternalChangeListener";
+import { useNonGameHintListener } from "./composables/useNonGameHintListener";
 import { useJobEvents } from "./composables/useJobEvents";
 import { useRunningGamesListener } from "./composables/useRunningGames";
 import { queryKeys } from "./queryKeys";
@@ -47,6 +48,9 @@ const uiStore = useUIStore();
 
 // MCP 툴이 데이터를 바꾸면 캐시 무효화 (앱 전체에서 한 번만 마운트)
 useExternalChangeListener();
+
+// 건너뛴 영상·음성 작품 폴더 안내 (한 번만 마운트)
+useNonGameHintListener();
 
 // 현재 경로가 홈인지 확인
 const isHomePage = computed(() => route.path === "/");

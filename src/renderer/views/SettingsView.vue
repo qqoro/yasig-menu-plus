@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted } from "vue";
+import { nextTick, onMounted, watch } from "vue";
 import { useRoute } from "vue-router";
 import PageHeader from "@/components/PageHeader.vue";
 import AppSettingsSection from "@/components/settings/AppSettingsSection.vue";
@@ -11,8 +11,7 @@ import SystemSection from "@/components/settings/SystemSection.vue";
 const route = useRoute();
 
 // ?focus=<id> 로 들어오면 해당 카드(id="settings-<id>")로 스크롤하고 잠깐 강조한다
-onMounted(async () => {
-  const focus = route.query.focus;
+async function focusCard(focus: unknown): Promise<void> {
   if (typeof focus !== "string") return;
   await nextTick();
   const el = document.getElementById(`settings-${focus}`);
@@ -20,7 +19,14 @@ onMounted(async () => {
   el.scrollIntoView({ behavior: "smooth", block: "center" });
   el.classList.add("ring-2", "ring-primary");
   setTimeout(() => el.classList.remove("ring-2", "ring-primary"), 1500);
-});
+}
+
+onMounted(() => focusCard(route.query.focus));
+// 이미 설정 화면에 있으면 쿼리만 바뀐다
+watch(
+  () => route.query.focus,
+  (focus) => focusCard(focus),
+);
 </script>
 
 <template>

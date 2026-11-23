@@ -7,6 +7,7 @@ import {
   hasExecutableFile,
   scanFolderRecursive,
   scanSingleFolder,
+  splitNonGameCandidates,
 } from "./scan-logic.js";
 
 /**
@@ -1146,5 +1147,34 @@ describe("mtimeMs 수집", () => {
 
     expect(result).toHaveLength(1);
     expect(result[0].mtimeMs).toBe(777);
+  });
+});
+
+describe("splitNonGameCandidates — 비게임 후보 분리", () => {
+  const game = {
+    path: "/l/g",
+    name: "g",
+    isCompressFile: false,
+    hasExecutable: true,
+  };
+  const media = {
+    path: "/l/RJ01000001",
+    name: "RJ01000001",
+    isCompressFile: false,
+    hasExecutable: false,
+  };
+
+  it("설정이 꺼져 있으면 비게임 후보를 빼고 개수를 센다", () => {
+    expect(splitNonGameCandidates([game, media], false)).toEqual({
+      candidates: [game],
+      skippedNonGameCount: 1,
+    });
+  });
+
+  it("설정이 켜져 있으면 그대로 두고 0을 반환한다", () => {
+    expect(splitNonGameCandidates([game, media], true)).toEqual({
+      candidates: [game, media],
+      skippedNonGameCount: 0,
+    });
   });
 });

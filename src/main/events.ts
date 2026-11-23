@@ -315,6 +315,9 @@ export const enum IpcMainSend {
   // 백그라운드 작업 상태
   JobStatusChanged = "jobStatusChanged", // 작업 상태 스냅샷 (변경될 때마다 전체)
   JobFinished = "jobFinished", // 작업 종료 (결과 또는 오류)
+
+  // 비게임 콘텐츠 안내
+  NonGameContentSkipped = "nonGameContentSkipped", // 설정이 꺼져 있어 건너뛴 영상·음성 작품 폴더 수
 }
 
 /**
@@ -387,7 +390,8 @@ export type IpcMainSendChannel =
   | "mcpStatusChanged"
   | "externalDataChanged"
   | "jobStatusChanged"
-  | "jobFinished";
+  | "jobFinished"
+  | "nonGameContentSkipped";
 
 // ========== 이벤트 페이로드 타입 ==========
 
@@ -923,6 +927,9 @@ export interface IpcMainEventMap {
   // 백그라운드 작업 상태
   jobStatusChanged: JobStatus;
   jobFinished: JobFinishedPayload;
+
+  // 비게임 콘텐츠 안내
+  nonGameContentSkipped: { count: number };
 
   // 플레이 타임 관련
   playTimeLoaded: { path: string; totalPlayTime: number };

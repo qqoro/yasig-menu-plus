@@ -54,7 +54,7 @@ vi.mock("../store.js", () => ({
   }),
   getExcludedExecutables: () => [],
   getScanDepth: () => 5,
-  getEnableNonGameContent: () => false,
+  getEnableNonGameContent: vi.fn(async () => false),
   DEFAULT_TITLE_DISPLAY_PRIORITY: ["translated", "collected", "original"],
   addExcludedExecutable: vi.fn(),
   removeExcludedExecutable: vi.fn(),
@@ -76,6 +76,9 @@ vi.mock("../services/library-paths.js", () => ({
 // worker/서비스/유틸 모킹
 vi.mock("../workers/run-scan-worker.js", () => ({
   runScanWorker: vi.fn(),
+}));
+vi.mock("../services/non-game-hint.js", () => ({
+  notifyNonGameContentSkipped: vi.fn(async () => {}),
 }));
 vi.mock("../services/ProcessMonitor.js", () => ({
   processMonitor: { isExeFile: vi.fn(), startSession: vi.fn() },
@@ -132,13 +135,16 @@ import {
   scanLibraryPaths,
 } from "./home-scan.js";
 import { getGameSize } from "../lib/folder-size.js";
-import { removeLibraryPathHandler } from "./home-library.js";
+import { autoScanLibraries, removeLibraryPathHandler } from "./home-library.js";
+import { notifyNonGameContentSkipped } from "../services/non-game-hint.js";
 import { runScanWorker } from "../workers/run-scan-worker.js";
+import { getEnableNonGameContent } from "../store.js";
 import { deleteImage } from "../utils/downloader.js";
 import { access } from "fs/promises";
 import { computeFingerprint } from "../lib/fingerprint.js";
 import {
   getOfflineLibraryPaths,
+  listLibraryPaths,
   removeLibraryPath,
   updateLibraryScanHistory,
 } from "../services/library-paths.js";
@@ -210,7 +216,73 @@ describe("scanFolder — 폴더 스캔", () => {
 
     const result = await scanFolder("/nonexistent/path");
 
-    expect(result).toEqual({ addedCount: 0, deletedCount: 0 });
+    expect(result).toEqual({
+      addedCount: 0,
+      deletedCount: 0,
+      skippedNonGameCount: 0,
+    });
+  });
+
+  it("설정이 꺼져 있으면 비게임 후보를 등록하지 않고 skippedNonGameCount로 센다", async () => {
+    vi.mocked(runScanWorker).mockResolvedValue([
+      {
+        path: "/library/game-a",
+        name: "game-a",
+        isCompressFile: false,
+        hasExecutable: true,
+      },
+      {
+        path: "/library/RJ01000001",
+        name: "RJ01000001",
+        isCompressFile: false,
+        hasExecutable: false,
+      },
+    ]);
+
+    const result = await scanFolder("/library");
+
+    expect(result.skippedNonGameCount).toBe(1);
+    expect(await db("games").pluck("path")).toEqual(["/library/game-a"]);
+    // 꺼져 있어도 개수를 세기 위해 워커에는 항상 비게임 후보 수집을 요청한다
+    expect(vi.mocked(runScanWorker).mock.calls[0][2]).toBe(true);
+  });
+
+  it("설정을 끈 뒤 스캔하면 기존 비게임 행이 삭제된다", async () => {
+    await seedGame(db, {
+      path: "/library/RJ01000001",
+      source: "/library",
+      hasExecutable: false,
+    });
+    vi.mocked(runScanWorker).mockResolvedValue([
+      {
+        path: "/library/RJ01000001",
+        name: "RJ01000001",
+        isCompressFile: false,
+        hasExecutable: false,
+      },
+    ]);
+
+    const result = await scanFolder("/library");
+
+    expect(result.deletedCount).toBe(1);
+    expect(await db("games").pluck("path")).toEqual([]);
+  });
+
+  it("설정이 켜져 있으면 비게임 후보를 등록한다", async () => {
+    vi.mocked(getEnableNonGameContent).mockResolvedValueOnce(true);
+    vi.mocked(runScanWorker).mockResolvedValue([
+      {
+        path: "/library/RJ01000001",
+        name: "RJ01000001",
+        isCompressFile: false,
+        hasExecutable: false,
+      },
+    ]);
+
+    const result = await scanFolder("/library");
+
+    expect(result.skippedNonGameCount).toBe(0);
+    expect(await db("games").pluck("path")).toEqual(["/library/RJ01000001"]);
   });
 
   it("새 게임을 DB에 추가해야 한다", async () => {
@@ -612,6 +684,53 @@ describe("scanLibraryPaths — 여러 경로 스캔 합산", () => {
   it("빈 배열이면 0을 반환해야 한다", async () => {
     const result = await scanLibraryPaths([]);
     expect(result).toEqual({ addedCount: 0, deletedCount: 0 });
+  });
+
+  it("scanLibraryPaths는 경로별 건너뛴 수를 합쳐 한 번만 알린다", async () => {
+    vi.mocked(runScanWorker).mockImplementation(async (sourcePath) => [
+      {
+        path: `${sourcePath}/RJ01000001`,
+        name: "RJ01000001",
+        isCompressFile: false,
+        hasExecutable: false,
+      },
+    ]);
+
+    await scanLibraryPaths(["/library/a", "/library/b"]);
+
+    expect(notifyNonGameContentSkipped).toHaveBeenCalledTimes(1);
+    expect(notifyNonGameContentSkipped).toHaveBeenCalledWith(2);
+  });
+});
+
+// ============================================
+// autoScanLibraries — 시작/포커스 자동 스캔
+// ============================================
+describe("autoScanLibraries — 건너뛴 비게임 폴더 수", () => {
+  it("autoScanLibraries는 건너뛴 수를 결과로만 돌려주고 알리지 않는다", async () => {
+    vi.mocked(listLibraryPaths).mockResolvedValueOnce([
+      {
+        path: "/library/a",
+        disabled: false,
+        offline: false,
+        lastScannedAt: null,
+        lastGameCount: null,
+      },
+    ]);
+    vi.mocked(runScanWorker).mockResolvedValue([
+      {
+        path: "/library/a/RJ01000001",
+        name: "RJ01000001",
+        isCompressFile: false,
+        hasExecutable: false,
+      },
+    ]);
+
+    const result = await autoScanLibraries();
+
+    expect(result.skippedNonGameCount).toBe(1);
+    // 포커스 스캔에서는 안내하지 않는다 — 시작 시 스캔은 main.ts에서 직접 알린다
+    expect(notifyNonGameContentSkipped).not.toHaveBeenCalled();
   });
 });
 

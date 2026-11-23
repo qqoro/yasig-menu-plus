@@ -1,18 +1,15 @@
 <script setup lang="ts">
 import {
-  CircleHelp,
   EyeOff,
   ListChecks,
   Loader2,
   PanelLeftClose,
   PanelLeftOpen,
-  Settings,
 } from "lucide-vue-next";
 import { computed, onMounted, ref, watch } from "vue";
 import { toast } from "vue-sonner";
 import BatchActionBar from "../components/BatchActionBar.vue";
 import FilterPanelComponent from "../components/FilterPanel.vue";
-import HelpDialog from "../components/HelpDialog.vue";
 import GameDetailDialog from "../components/GameDetailDialog.vue";
 import GameGridSection from "../components/GameGridSection.vue";
 import { useRunningGames } from "../composables/useRunningGames";
@@ -32,16 +29,12 @@ import {
 } from "../components/ui/alert-dialog";
 import { Button } from "../components/ui/button";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "../components/ui/card";
-import {
   useAllInOneRefreshMutation,
   useLastRefreshed,
+  useLibraryScanHistory,
 } from "../composables/useAllInOneRefresh";
+import FirstRunSetup from "../components/FirstRunSetup.vue";
+import { shouldShowFirstRun } from "../lib/first-run";
 import { useJobStatus } from "../composables/useJobStatus";
 import { formatSyncProgress } from "../lib/job-label";
 import {
@@ -99,9 +92,6 @@ const { status: jobStatus, isBusy: isJobBusy } = useJobStatus();
 
 // 마지막 갱신 시간
 const lastRefreshedAt = ref<Date | null>(null);
-
-// 도움말 다이얼로그
-const showHelpDialog = ref(false);
 
 // 실행 중인 게임 (메인 프로세스가 알려 주는 목록)
 const { isRunning } = useRunningGames();
@@ -318,6 +308,35 @@ watch(
   { immediate: true },
 );
 
+const { data: libraryScanHistory } = useLibraryScanHistory();
+const isSyncing = computed(
+  () =>
+    jobStatus.value.kind === "sync" || allInOneRefreshMutation.isPending.value,
+);
+// 동기화가 끝난 직후엔 캐시가 옛 값이라 첫 화면이 다시 깜빡이므로 시작 여부를 기억한다
+const syncStarted = ref(false);
+watch(isSyncing, (syncing) => {
+  if (syncing) syncStarted.value = true;
+});
+watch(
+  () => libraryPaths.value?.length,
+  (count) => {
+    if (count === 0) syncStarted.value = false;
+  },
+);
+const showFirstRun = computed(() => {
+  const all = libraryPaths.value;
+  const history = libraryScanHistory.value ?? {};
+  return shouldShowFirstRun({
+    pathCount: all?.length,
+    scannedPathCount: (all ?? []).filter((path) => history[path] !== undefined)
+      .length,
+    libraryTotalCount: searchState.libraryTotalCount.value,
+    isSyncing: isSyncing.value,
+    syncStarted: syncStarted.value,
+  });
+});
+
 // 키보드 및 마우스 이벤트 핸들링
 useHomeKeyboard({
   searchBarRef,
@@ -349,31 +368,15 @@ onMounted(() => {
 
 <template>
   <div class="flex h-full flex-col overflow-hidden">
-    <!-- 경로 설정 안내 (라이브러리 경로가 없는 경우) -->
+    <!-- 첫 설정 화면 -->
     <div
-      v-if="(libraryPaths?.length ?? 0) === 0"
-      class="flex flex-1 items-center justify-center"
+      v-if="showFirstRun"
+      class="flex flex-1 items-center justify-center overflow-y-auto p-6"
     >
-      <Card class="w-full max-w-xl p-6 text-center">
-        <CardHeader>
-          <CardTitle>라이브러리 경로가 설정되지 않았습니다</CardTitle>
-          <CardDescription>
-            설정에서 게임 폴더 경로를 추가해주세요.
-          </CardDescription>
-        </CardHeader>
-        <CardContent class="flex justify-center gap-2">
-          <RouterLink to="/settings">
-            <Button>
-              <Settings :size="16" />
-              설정 열기
-            </Button>
-          </RouterLink>
-          <Button variant="outline" @click="showHelpDialog = true">
-            <CircleHelp :size="16" />
-            도움말 보기
-          </Button>
-        </CardContent>
-      </Card>
+      <FirstRunSetup
+        :is-syncing="allInOneRefreshMutation.isPending.value"
+        @sync="handleAllInOneRefresh"
+      />
     </div>
 
     <!-- 게임 목록 -->
@@ -637,8 +640,5 @@ onMounted(() => {
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-
-    <!-- 도움말 다이얼로그 -->
-    <HelpDialog v-model:open="showHelpDialog" />
   </div>
 </template>

@@ -88,6 +88,7 @@ export interface StoreSchema {
   lastRenameTemplate?: string;
   mcpSettings?: McpSettings; // AI 연동(MCP 서버) 설정
   hiddenTagSettings?: HiddenTagSettings; // 태그 숨기기 설정
+  nonGameContentHintDismissed?: boolean; // 건너뛴 영상·음성 폴더 안내에서 "다시 보지 않기"를 눌렀는지
 }
 
 /**
@@ -114,6 +115,7 @@ const SETTINGS_KEY_MAP: Record<keyof StoreSchema, true> = {
   lastRenameTemplate: true,
   mcpSettings: true,
   hiddenTagSettings: true,
+  nonGameContentHintDismissed: true,
 };
 
 export const SETTINGS_KEYS = Object.keys(
@@ -159,6 +161,7 @@ const DEFAULTS: StoreSchema = {
   lastRenameTemplate: "[{externalId}] {title}",
   mcpSettings: { enabled: false, port: MCP_DEFAULT_PORT },
   hiddenTagSettings: { hideAll: false, tags: [] },
+  nonGameContentHintDismissed: false,
 };
 
 /**

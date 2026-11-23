@@ -271,7 +271,7 @@ async function handleGetNewCookie(): Promise<void> {
       </Card>
 
       <!-- 비게임 콘텐츠 설정 -->
-      <Card>
+      <Card id="settings-non-game" class="transition-shadow">
         <CardHeader class="pb-4">
           <CardTitle class="text-lg">비게임 콘텐츠</CardTitle>
           <CardDescription class="text-sm">

@@ -46,6 +46,7 @@ import {
   toggleGameHandler,
 } from "./handlers/home.js";
 import { getScanOnFocus } from "./store.js";
+import { notifyNonGameContentSkipped } from "./services/non-game-hint.js";
 import {
   getAllSettingsHandler,
   getViewedHelpCardsHandler,
@@ -617,6 +618,7 @@ app.whenReady().then(async () => {
         }
         // Renderer에 자동 스캔 완료 알림
         mainWindow.webContents.send(IpcMainSend.AutoScanDone, result);
+        await notifyNonGameContentSkipped(result.skippedNonGameCount);
       } catch (error) {
         mainLog.error("자동 스캔 오류:", error);
       }

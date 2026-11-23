@@ -218,7 +218,14 @@ let isAutoScanning = false;
 export interface AutoScanResult {
   addedCount: number;
   deletedCount: number;
+  skippedNonGameCount: number;
 }
+
+const EMPTY_AUTO_SCAN_RESULT: AutoScanResult = {
+  addedCount: 0,
+  deletedCount: 0,
+  skippedNonGameCount: 0,
+};
 
 /**
  * 라이브러리 자동 스캔 (변경 있는 폴더만)
@@ -227,19 +234,20 @@ export interface AutoScanResult {
  */
 export async function autoScanLibraries(): Promise<AutoScanResult> {
   // 동기화·수집·번역 중에는 게임 목록이 바뀌지 않도록 건너뛴다
-  if (isJobRunning()) return { addedCount: 0, deletedCount: 0 };
+  if (isJobRunning()) return { ...EMPTY_AUTO_SCAN_RESULT };
   // 이미 스캔 중이면 스킵
-  if (isAutoScanning) return { addedCount: 0, deletedCount: 0 };
+  if (isAutoScanning) return { ...EMPTY_AUTO_SCAN_RESULT };
   isAutoScanning = true;
 
   const startTime = performance.now();
 
   try {
     const rows = await listLibraryPaths();
-    if (rows.length === 0) return { addedCount: 0, deletedCount: 0 };
+    if (rows.length === 0) return { ...EMPTY_AUTO_SCAN_RESULT };
 
     let totalAdded = 0;
     let totalDeleted = 0;
+    let totalSkippedNonGame = 0;
     for (const { path, offline } of rows) {
       // 오프라인 경로는 자동 스캔에서 제외
       if (offline) {
@@ -269,6 +277,7 @@ export async function autoScanLibraries(): Promise<AutoScanResult> {
         );
         totalAdded += result.addedCount;
         totalDeleted += result.deletedCount;
+        totalSkippedNonGame += result.skippedNonGameCount;
       }
     }
 
@@ -282,7 +291,12 @@ export async function autoScanLibraries(): Promise<AutoScanResult> {
       `전체 완료: +${totalAdded} -${totalDeleted} — ${elapsed.toFixed(1)}ms`,
     );
 
-    return { addedCount: totalAdded, deletedCount: totalDeleted };
+    // 포커스 스캔에서는 안내하지 않으므로 알림은 호출하는 쪽에서 한다
+    return {
+      addedCount: totalAdded,
+      deletedCount: totalDeleted,
+      skippedNonGameCount: totalSkippedNonGame,
+    };
   } finally {
     isAutoScanning = false;
   }

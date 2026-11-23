@@ -177,7 +177,11 @@ describe("autoScanLibraries", () => {
 
     const result = await autoScanLibraries();
 
-    expect(result).toEqual({ addedCount: 0, deletedCount: 0 });
+    expect(result).toEqual({
+      addedCount: 0,
+      deletedCount: 0,
+      skippedNonGameCount: 0,
+    });
     expect(mockGetLibraryPaths).not.toHaveBeenCalled();
     await finishCollect();
   });

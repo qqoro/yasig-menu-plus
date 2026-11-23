@@ -18,7 +18,10 @@ import type { InsertGame, UpdateGame } from "../db/db.js";
 import { computeFingerprint } from "../lib/fingerprint.js";
 import { getGameSize } from "../lib/folder-size.js";
 import { classifyCandidate, type ExistingGameRow } from "../lib/scan-diff.js";
-import { EXECUTABLE_EXTENSIONS } from "../lib/scan-logic.js";
+import {
+  EXECUTABLE_EXTENSIONS,
+  splitNonGameCandidates,
+} from "../lib/scan-logic.js";
 import {
   getEnableNonGameContent,
   getExcludedExecutables as getExcludedExecutablesFromStore,
@@ -28,6 +31,7 @@ import {
   getOfflineLibraryPaths,
   updateLibraryScanHistory,
 } from "../services/library-paths.js";
+import { notifyNonGameContentSkipped } from "../services/non-game-hint.js";
 import { deleteImage } from "../utils/downloader.js";
 import { toAbsolutePath } from "../utils/image-path.js";
 import { wrapIpcHandler } from "../utils/ipc-wrapper.js";
@@ -116,12 +120,14 @@ export function selectBestExecutable(executables: string[]): string | null {
  * - 존재하지 않는 게임 DB에서 삭제
  * - 재귀적으로 하위 폴더를 스캔하여 게임 폴더 자동 탐지
  */
-export async function scanFolder(
-  sourcePath: string,
-): Promise<{ addedCount: number; deletedCount: number }> {
+export async function scanFolder(sourcePath: string): Promise<{
+  addedCount: number;
+  deletedCount: number;
+  skippedNonGameCount: number;
+}> {
   if (!(await pathExists(sourcePath))) {
     log.warn(`스캔 스킵: 경로에 접근할 수 없음 — ${sourcePath}`);
-    return { addedCount: 0, deletedCount: 0 };
+    return { addedCount: 0, deletedCount: 0, skippedNonGameCount: 0 };
   }
 
   try {
@@ -154,9 +160,9 @@ export async function scanFolder(
     const enableNonGameContent = await getEnableNonGameContent();
 
     // Worker Thread에서 스캔 실행
-    const candidates = await runScanWorker(
-      sourcePath,
-      await getScanDepth(),
+    // 설정이 꺼져 있어도 건너뛴 폴더 수를 세려고 비게임 후보까지 모은다
+    const { candidates, skippedNonGameCount } = splitNonGameCandidates(
+      await runScanWorker(sourcePath, await getScanDepth(), true),
       enableNonGameContent,
     );
 
@@ -296,7 +302,7 @@ export async function scanFolder(
     if (
       offlinePaths.some((op) => op.toLowerCase() === sourcePath.toLowerCase())
     ) {
-      return { addedCount, deletedCount: 0 };
+      return { addedCount, deletedCount: 0, skippedNonGameCount };
     }
 
     // DB에 있지만 실제로는 존재하지 않는 게임 삭제
@@ -346,10 +352,10 @@ export async function scanFolder(
       `스캔 완료 (${sourcePath}): 신규 ${addedCount}, 변경 ${updates.length}, 스킵 ${skippedCount}(용량 측정 ${sizeUpdates.length}), 삭제 ${deletedCount}, ${Date.now() - startedAt}ms`,
     );
 
-    return { addedCount, deletedCount };
+    return { addedCount, deletedCount, skippedNonGameCount };
   } catch (error) {
     log.error("폴더 스캔 오류:", error);
-    return { addedCount: 0, deletedCount: 0 };
+    return { addedCount: 0, deletedCount: 0, skippedNonGameCount: 0 };
   }
 }
 
@@ -362,11 +368,14 @@ export async function scanLibraryPaths(
 ): Promise<{ addedCount: number; deletedCount: number }> {
   let addedCount = 0;
   let deletedCount = 0;
+  let skippedNonGameCount = 0;
   for (const sourcePath of sourcePaths) {
     const result = await scanFolder(sourcePath);
     addedCount += result.addedCount;
     deletedCount += result.deletedCount;
+    skippedNonGameCount += result.skippedNonGameCount;
   }
+  await notifyNonGameContentSkipped(skippedNonGameCount);
   return { addedCount, deletedCount };
 }
 

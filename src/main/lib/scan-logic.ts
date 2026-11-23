@@ -163,6 +163,24 @@ export function scanSingleFolder(folderPath: string): {
 }
 
 /**
+ * 설정이 꺼져 있으면 비게임 후보를 빼고 개수만 센다
+ * (hasExecutable=false 후보는 비게임 후처리에서만 만들어진다)
+ */
+export function splitNonGameCandidates(
+  candidates: GameCandidate[],
+  enableNonGameContent: boolean,
+): { candidates: GameCandidate[]; skippedNonGameCount: number } {
+  if (enableNonGameContent) {
+    return { candidates, skippedNonGameCount: 0 };
+  }
+  const games = candidates.filter((c) => c.hasExecutable);
+  return {
+    candidates: games,
+    skippedNonGameCount: candidates.length - games.length,
+  };
+}
+
+/**
  * 폴더를 재귀적으로 스캔하여 모든 게임 후보 수집
  */
 export function scanFolderRecursive(
@@ -219,23 +237,30 @@ export function scanFolderRecursive(
 
   // 비게임 콘텐츠 후처리: 하위에 게임 후보가 없는 작품 코드 폴더만 등록
   // 깊은 폴더부터 처리하여 중첩 코드 폴더를 올바르게 판별
+  // 모든 스캔이 이 단계를 거치므로 후보마다 전체를 훑지 않도록 상위 경로를 미리 모은다
   if (enableNonGameContent) {
+    const ancestorPaths = new Set<string>();
+    const addAncestors = (path: string) => {
+      for (let i = path.length - 1; i > 0; i--) {
+        if (path[i] === "/" || path[i] === "\\") {
+          ancestorPaths.add(path.slice(0, i));
+        }
+      }
+    };
+    for (const c of allCandidates) addAncestors(c.path);
+
     codeFolders.sort((a, b) => b.length - a.length);
     for (const codeFolder of codeFolders) {
-      const hasChildCandidate = allCandidates.some(
-        (c) =>
-          c.path.startsWith(codeFolder + "/") ||
-          c.path.startsWith(codeFolder + "\\"),
-      );
-      if (!hasChildCandidate) {
-        allCandidates.push({
-          path: codeFolder,
-          name: codeFolder.split(/[\\/]/).pop() || "",
-          isCompressFile: false,
-          hasExecutable: false,
-          mtimeMs: getMtimeMs(codeFolder),
-        });
-      }
+      if (ancestorPaths.has(codeFolder)) continue;
+      allCandidates.push({
+        path: codeFolder,
+        name: codeFolder.split(/[\\/]/).pop() || "",
+        isCompressFile: false,
+        hasExecutable: false,
+        mtimeMs: getMtimeMs(codeFolder),
+      });
+      // 중첩된 바깥 코드 폴더가 이 폴더를 하위 후보로 보게 한다
+      addAncestors(codeFolder);
     }
   }
 
