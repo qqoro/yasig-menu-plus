@@ -198,6 +198,9 @@ type IpcInvokeReturn = {
   // GitHub 이슈 열기
   openGitHubIssue: IpcMainEventMap["gitHubIssueOpened"];
 
+  // 버그 제보·건의
+  submitFeedback: IpcMainEventMap["feedbackSubmitted"];
+
   // 도움말 조회 이력 관련
   getViewedHelpCards: IpcMainEventMap["viewedHelpCards"];
   markHelpCardsViewed: IpcMainEventMap["helpCardsViewed"];

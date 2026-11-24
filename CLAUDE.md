@@ -132,6 +132,7 @@ yasig-menu-plus/
 │   │   │   ├── autoUpdate.ts      # In-app update
 │   │   │   ├── changelog.ts       # Release notes
 │   │   │   ├── debugExport.ts     # Debug info export
+│   │   │   ├── feedback.ts        # In-app bug report/suggestion → app-feedback Cloudflare Worker (separate repo, `FEEDBACK_ENDPOINT`)
 │   │   │   ├── libraryPathOffline.ts / libraryPathVisibility.ts
 │   │   │   ├── setting.ts         # Settings load/save
 │   │   │   ├── mcp.ts             # MCP 서버 상태 조회
@@ -385,7 +386,7 @@ Tests are colocated (`*.test.ts` next to the module) and run against a **real in
   - Jobs: `useJobStatus`, `useJobEvents` (mount once in `App.vue`), `useRunningGames`
   - Media: `useGameImages`, `useCleanThumbnails`, `useConvertImagesToWebp`, `useMigrateThumbnails`
   - Translation: `useTranslation`, `useTranslationSettings`
-  - Features: `usePlayTime`, `useDashboard`, `useDuplicates`, `useListCheck`, `useRename`, `useCheat`, `useChangelog`, `useAutoUpdate`
+  - Features: `usePlayTime`, `useDashboard`, `useDuplicates`, `useListCheck`, `useRename`, `useCheat`, `useChangelog`, `useAutoUpdate`, `useFeedback`
   - Home UI: `useHomeActions`, `useHomeBatchActions`, `useHomeKeyboard`, `useMultiSelect`, `useGridLayout`
   - Config: `useExcludedExecutables`
   - AI: `useMcpStatus`, `useExternalChangeListener`

@@ -5,6 +5,7 @@ import {
   Gamepad2,
   Image,
   Home,
+  MessageSquare,
   Search,
   Settings,
   Sparkles,
@@ -14,6 +15,7 @@ import {
 import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import PageHeader from "@/components/PageHeader.vue";
+import { Button } from "@/components/ui/button";
 import HelpSidebar, {
   type HelpSection,
 } from "@/components/help/HelpSidebar.vue";
@@ -162,6 +164,12 @@ function scrollToSection(id: string) {
     <PageHeader title="도움말">
       <template #actions>
         <HelpSearch />
+        <RouterLink :to="{ path: '/settings', query: { focus: 'feedback' } }">
+          <Button variant="outline">
+            <MessageSquare :size="16" />
+            버그 제보 · 건의
+          </Button>
+        </RouterLink>
       </template>
     </PageHeader>
 

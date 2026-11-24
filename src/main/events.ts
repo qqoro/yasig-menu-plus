@@ -198,6 +198,9 @@ export const enum IpcRendererSend {
   // GitHub 이슈 열기
   OpenGitHubIssue = "openGitHubIssue",
 
+  // 버그 제보·건의 (app-feedback Worker)
+  SubmitFeedback = "submitFeedback",
+
   // 도움말 조회 이력 관련
   GetViewedHelpCards = "getViewedHelpCards",
   MarkHelpCardsViewed = "markHelpCardsViewed",
@@ -781,6 +784,16 @@ export interface IpcRendererEventMap {
   // GitHub 이슈 열기
   openGitHubIssue: undefined;
 
+  // 버그 제보·건의
+  submitFeedback: {
+    kind: "bug" | "idea";
+    content: string;
+    /** 빈 문자열이면 이메일 없음 */
+    email: string;
+    attachDebug: boolean;
+    includeDb: boolean;
+  };
+
   // 도움말 조회 이력 관련
   getViewedHelpCards: undefined;
   markHelpCardsViewed: { cardIds: string[] };
@@ -1025,6 +1038,16 @@ export interface IpcMainEventMap {
 
   // GitHub 이슈 열기
   gitHubIssueOpened: void;
+
+  // 버그 제보·건의
+  feedbackSubmitted:
+    | { ok: true; id: number }
+    | {
+        ok: false;
+        reason: "too-large" | "rate-limited" | "failed";
+        /** too-large일 때 첨부 파일 크기 (Worker가 거절한 경우엔 없음) */
+        size?: number;
+      };
 
   // 도움말 조회 이력 관련
   viewedHelpCards: { cardIds: string[] };

@@ -159,6 +159,70 @@ async function generateSystemInfo(): Promise<string> {
   return lines.join("\n");
 }
 
+export function buildDebugFilename(): string {
+  return `yasig-menu-plus-debug-v${app.getVersion()}-${formatDate(new Date())}.ymp`;
+}
+
+/**
+ * 디버그 데이터 ZIP(.ymp)을 savePath에 만든다 (내보내기·제보 첨부 공용)
+ */
+export async function writeDebugArchive(
+  savePath: string,
+  includeDb: boolean,
+): Promise<void> {
+  const tempInfoPath = join(
+    app.getPath("temp"),
+    `ymp-debug-info-${Date.now()}.md`,
+  );
+
+  try {
+    const systemInfo = await generateSystemInfo();
+    await writeFile(tempInfoPath, systemInfo, "utf-8");
+    const settingsDump = await buildSettingsDump();
+
+    await new Promise<void>((resolvePromise, rejectPromise) => {
+      const output = createWriteStream(savePath);
+      const archive = new ZipArchive({ zlib: { level: 9 } });
+
+      output.on("close", () => {
+        resolvePromise();
+      });
+
+      archive.on("error", (err) => {
+        rejectPromise(err);
+      });
+
+      archive.pipe(output);
+
+      // system-info.md 추가
+      archive.file(tempInfoPath, { name: "system-info.md" });
+
+      // 설정 덤프 추가 (DB settings + 라이브러리 경로)
+      archive.append(settingsDump, { name: "settings.json" });
+
+      // main.log 추가 (있으면)
+      const logPath = getLogPath();
+      archive.file(logPath, { name: "main.log" });
+
+      // DB 파일 추가 (선택 + 있으면)
+      if (includeDb) {
+        const dbPath = getDbPath();
+        archive.file(dbPath, { name: "database.db" });
+      }
+
+      archive.finalize();
+    });
+  } finally {
+    try {
+      if (await pathExists(tempInfoPath)) {
+        await unlink(tempInfoPath);
+      }
+    } catch {
+      // 임시 파일 정리 실패는 무시
+    }
+  }
+}
+
 /**
  * 디버그 데이터 내보내기 핸들러
  */
@@ -168,15 +232,9 @@ export const exportDebugDataHandler = wrapIpcHandler(
     _event: IpcMainInvokeEvent,
     payload: IpcRendererEventMap["exportDebugData"],
   ): Promise<IpcMainEventMap["debugDataExported"]> => {
-    const { includeDb } = payload;
-    const version = app.getVersion();
-    const dateStr = formatDate(new Date());
-    const defaultFilename = `yasig-menu-plus-debug-v${version}-${dateStr}.ymp`;
-
-    // 1. 저장 경로 선택 다이얼로그
     const dialogResult = await dialog.showSaveDialog({
       title: "디버그 데이터 저장",
-      defaultPath: defaultFilename,
+      defaultPath: buildDebugFilename(),
       filters: [{ name: "YMP 디버그 파일", extensions: ["ymp"] }],
     });
 
@@ -184,61 +242,8 @@ export const exportDebugDataHandler = wrapIpcHandler(
       return null;
     }
 
-    const savePath = dialogResult.filePath;
-    const tempDir = app.getPath("temp");
-    const tempInfoPath = join(tempDir, `ymp-debug-info-${Date.now()}.md`);
-
-    try {
-      // 2. system-info.md 생성
-      const systemInfo = await generateSystemInfo();
-      await writeFile(tempInfoPath, systemInfo, "utf-8");
-      const settingsDump = await buildSettingsDump();
-
-      // 3. ZIP 압축 생성
-      await new Promise<void>((resolvePromise, rejectPromise) => {
-        const output = createWriteStream(savePath);
-        const archive = new ZipArchive({ zlib: { level: 9 } });
-
-        output.on("close", () => {
-          resolvePromise();
-        });
-
-        archive.on("error", (err) => {
-          rejectPromise(err);
-        });
-
-        archive.pipe(output);
-
-        // system-info.md 추가
-        archive.file(tempInfoPath, { name: "system-info.md" });
-
-        // 설정 덤프 추가 (DB settings + 라이브러리 경로)
-        archive.append(settingsDump, { name: "settings.json" });
-
-        // main.log 추가 (있으면)
-        const logPath = getLogPath();
-        archive.file(logPath, { name: "main.log" });
-
-        // DB 파일 추가 (선택 + 있으면)
-        if (includeDb) {
-          const dbPath = getDbPath();
-          archive.file(dbPath, { name: "database.db" });
-        }
-
-        archive.finalize();
-      });
-
-      return { path: savePath };
-    } finally {
-      // 4. 임시 파일 정리
-      try {
-        if (await pathExists(tempInfoPath)) {
-          await unlink(tempInfoPath);
-        }
-      } catch {
-        // 임시 파일 정리 실패는 무시
-      }
-    }
+    await writeDebugArchive(dialogResult.filePath, payload.includeDb);
+    return { path: dialogResult.filePath };
   },
 );
 

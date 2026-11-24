@@ -8,6 +8,7 @@ import {
   History,
   Info,
   Loader2,
+  MessageSquare,
   RefreshCw,
   Scale,
   Star,
@@ -33,6 +34,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "vue-sonner";
 import ChangelogDialog from "@/components/ChangelogDialog.vue";
 import OpenSourceLicensesDialog from "@/components/OpenSourceLicensesDialog.vue";
+import FeedbackDialog from "@/components/FeedbackDialog.vue";
 import {
   useAllSettings,
   useUpdateSettings,
@@ -82,6 +84,8 @@ const changelogOpen = ref(false);
 
 // 오픈소스 라이선스 다이얼로그 상태
 const licensesOpen = ref(false);
+
+const feedbackOpen = ref(false);
 
 // 디버그 데이터 내보내기
 const showExportDialog = ref(false);
@@ -276,16 +280,20 @@ async function handleOpenGitHubIssue() {
         </CardContent>
       </Card>
 
-      <!-- 문제 제보 -->
-      <Card>
+      <!-- 버그 제보 · 건의 (도움말에서 ?focus=feedback 으로 들어온다) -->
+      <Card id="settings-feedback">
         <CardHeader class="pb-4">
-          <CardTitle class="text-lg">문제 제보</CardTitle>
-          <CardDescription class="text-sm">
-            문제 발생 시 진단 데이터를 파일로 내보내거나 GitHub 이슈로 등록할 수
+          <CardTitle class="text-lg">버그 제보 · 건의</CardTitle>
+          <CardDescription class="text-sm break-keep">
+            GitHub 이슈로 등록하거나, GitHub 계정 없이 앱에서 바로 보낼 수
             있습니다.
           </CardDescription>
         </CardHeader>
         <CardContent class="flex flex-col gap-2">
+          <Button @click="handleOpenGitHubIssue" class="w-full">
+            <Github :size="16" />
+            GitHub 이슈 등록하기
+          </Button>
           <Button
             @click="showExportDialog = true"
             :disabled="isExporting"
@@ -296,13 +304,9 @@ async function handleOpenGitHubIssue() {
             <Bug v-else :size="16" />
             디버그 데이터 내보내기
           </Button>
-          <Button
-            @click="handleOpenGitHubIssue"
-            variant="outline"
-            class="w-full"
-          >
-            <Github :size="16" />
-            GitHub 이슈 등록하기
+          <Button @click="feedbackOpen = true" variant="outline" class="w-full">
+            <MessageSquare :size="16" />
+            앱에서 바로 보내기
           </Button>
           <p class="text-muted-foreground text-xs">
             재현이 어려운 문제는
@@ -368,5 +372,7 @@ async function handleOpenGitHubIssue() {
 
     <!-- 오픈소스 라이선스 다이얼로그 -->
     <OpenSourceLicensesDialog v-model:open="licensesOpen" />
+
+    <FeedbackDialog v-model:open="feedbackOpen" />
   </div>
 </template>

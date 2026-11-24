@@ -67,6 +67,7 @@ import {
   exportDebugDataHandler,
   openGitHubIssueHandler,
 } from "./handlers/debugExport.js";
+import { submitFeedbackHandler } from "./handlers/feedback.js";
 import {
   exportGameListHandler,
   getGameExportPreviewHandler,
@@ -554,6 +555,9 @@ function registerIpcHandlers() {
 
   // ========== GitHub 이슈 열기 ==========
   ipcMain.handle(IpcRendererSend.OpenGitHubIssue, openGitHubIssueHandler);
+
+  // ========== 버그 제보·건의 ==========
+  ipcMain.handle(IpcRendererSend.SubmitFeedback, submitFeedbackHandler);
 
   // ========== AI 연동(MCP 서버) ==========
   ipcMain.handle(IpcRendererSend.GetMcpStatus, getMcpStatusHandler);
