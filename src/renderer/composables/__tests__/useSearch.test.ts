@@ -8,8 +8,11 @@ import { ref } from "vue";
 
 // ========== 모킹 ==========
 
-// vitest 설정에는 renderer의 @ 별칭이 없으므로 실제 모듈로 연결한다
-vi.mock("@/lib/search-prefix", () => import("../../lib/search-prefix"));
+// vitest 설정에는 @main 별칭이 없으므로 실제 모듈로 연결한다
+vi.mock(
+  "@main/lib/search-query",
+  () => import("../../../main/lib/search-query/index"),
+);
 
 // Vue Query는 앱 컨텍스트 없이 쓸 수 없으므로, 넘겨받은 옵션만 잡아 두고 queryFn을 직접 호출한다
 const captured = vi.hoisted(() => ({
@@ -85,6 +88,24 @@ describe("useSearch", () => {
       createSearchAfterFilterToggle();
 
       await expect(captured.queryFn!()).resolves.toBe(0);
+    });
+  });
+
+  describe("랜덤 버튼용 개수 조회의 검색어", () => {
+    it("텍스트 단어를 빼고 조건 단어만 보낸다", async () => {
+      const search = useSearch(() => ["G:/Games"]);
+      search.searchQuery.value = "마법 download>10k tag:RPG";
+
+      await captured.queryFn!();
+
+      expect(mockInvoke).toHaveBeenCalledWith(
+        "searchGames",
+        expect.objectContaining({
+          searchQuery: expect.objectContaining({
+            query: "download>10k tag:RPG",
+          }),
+        }),
+      );
     });
   });
 });

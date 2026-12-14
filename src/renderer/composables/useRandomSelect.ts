@@ -1,3 +1,8 @@
+import {
+  parseSearch,
+  quoteText,
+  serializeConditions,
+} from "@main/lib/search-query";
 import { type ComputedRef, type Ref } from "vue";
 import { toast } from "vue-sonner";
 import { createLogger } from "../lib/logger";
@@ -33,28 +38,10 @@ export function useRandomSelect({
     }
 
     try {
-      // 현재 검색어에서 특별 검색어(tag:, circle:, category:, provider:, id:)만 추출
-      const currentQuery = searchQuery.value;
-      const specialFilters: string[] = [];
-
-      const patterns = [
-        /provider:\S+/g,
-        /id:\S+/g,
-        /circle:\S+/g,
-        /tag:\S+/g,
-        /category:\S+/g,
-      ];
-
-      for (const pattern of patterns) {
-        const matches = currentQuery.match(pattern);
-        if (matches) {
-          specialFilters.push(...matches);
-        }
-      }
-
-      // 특별 검색어만 포함된 검색어로 DB 조회 (텍스트 검색어 제외)
-      const randomQuery =
-        specialFilters.length > 0 ? specialFilters.join(" ") : "";
+      // 텍스트 단어는 빼고 조건 단어만 유지한다
+      const conditions = serializeConditions(
+        parseSearch(searchQuery.value).tree,
+      );
 
       // 배열 필터는 reactive proxy 그대로면 IPC 직렬화(structuredClone)에서 실패하므로 일반 배열로 복사
       const plainFilters = Object.fromEntries(
@@ -67,7 +54,7 @@ export function useRandomSelect({
       const result = await randomGameMutation.mutateAsync({
         sourcePaths: activeLibraryPaths.value,
         searchQuery: {
-          query: randomQuery || undefined,
+          query: conditions || undefined,
           filters: plainFilters,
           sortBy: sortBy.value,
           sortOrder: sortOrder.value,
@@ -87,11 +74,9 @@ export function useRandomSelect({
         randomGame.title ||
         randomGame.originalTitle
       ).trim();
-      if (specialFilters.length > 0) {
-        searchQuery.value = `${specialFilters.join(" ")} ${newTitle}`;
-      } else {
-        searchQuery.value = newTitle;
-      }
+      searchQuery.value = [conditions, quoteText(newTitle)]
+        .filter(Boolean)
+        .join(" ");
 
       toast.success(`${randomGame.title}을(를) 선택했습니다.`);
     } catch (err) {

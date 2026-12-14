@@ -629,18 +629,7 @@ export interface IpcRendererEventMap {
   toggleHidden: { path: string };
   toggleClear: { path: string };
   getAutocompleteSuggestions: {
-    prefix:
-      | ""
-      | "tag"
-      | "circle"
-      | "category"
-      | "provider"
-      | "id"
-      | "태그"
-      | "서클"
-      | "카테고리"
-      | "제공자"
-      | "아이디";
+    prefix: string;
     query: string;
   };
 

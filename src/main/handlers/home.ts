@@ -31,7 +31,6 @@ export {
 export {
   getAutocompleteSuggestionsHandler,
   getRandomGameHandler,
-  parseSearchQuery,
   searchGamesHandler,
 } from "./home-search.js";
 

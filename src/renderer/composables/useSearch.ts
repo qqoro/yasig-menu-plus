@@ -11,11 +11,7 @@
  * - 무한 스크롤 지원
  */
 
-import {
-  ENGLISH_PREFIXES,
-  KOREAN_PREFIXES,
-  normalizeToEnglish,
-} from "@/lib/search-prefix";
+import { parseSearch, serializeConditions } from "@main/lib/search-query";
 import {
   useInfiniteQuery,
   useMutation,
@@ -25,99 +21,6 @@ import {
 import { computed, ref, toRaw, watch, type Ref } from "vue";
 import { queryKeys } from "../queryKeys";
 import type { GameItem, SearchQuery } from "../types";
-
-/**
- * 고급 검색 파싱 결과
- */
-interface ParsedSearchQuery {
-  textQuery?: string;
-  provider?: string;
-  externalId?: string;
-  circles: string[];
-  tags: string[];
-  categories: string[];
-  excludeCircles: string[];
-  excludeTags: string[];
-  excludeCategories: string[];
-}
-
-/**
- * 고급 검색 문법 파싱
- * 한글/영문 prefix 모두 지원
- */
-function parseSearchQuery(query: string): ParsedSearchQuery {
-  const result: ParsedSearchQuery = {
-    circles: [],
-    tags: [],
-    categories: [],
-    excludeCircles: [],
-    excludeTags: [],
-    excludeCategories: [],
-  };
-
-  // 한글+영문 prefix 패턴 생성
-  const allPrefixes = [...ENGLISH_PREFIXES, ...KOREAN_PREFIXES];
-  const prefixPattern = allPrefixes.join("|");
-  const prefixRegex = new RegExp(String.raw`-?(${prefixPattern}):(\S+)`, "g");
-
-  let remainingQuery = query;
-  let match;
-
-  while ((match = prefixRegex.exec(query)) !== null) {
-    const fullMatch = match[0];
-    const rawPrefix = match[1];
-    const value = match[2];
-    // 빈 값은 무시
-    if (!value) continue;
-
-    // 한글/영문을 영문으로 정규화
-    const normalizedPrefix = normalizeToEnglish(rawPrefix);
-    if (!normalizedPrefix) continue;
-
-    // 제외(-) 접두사 여부 확인
-    const isExclude = fullMatch.startsWith("-");
-
-    if (normalizedPrefix === "circle") {
-      if (isExclude) {
-        result.excludeCircles.push(value);
-      } else {
-        result.circles.push(value);
-      }
-    } else if (normalizedPrefix === "tag") {
-      if (isExclude) {
-        result.excludeTags.push(value);
-      } else {
-        result.tags.push(value);
-      }
-    } else if (normalizedPrefix === "category") {
-      if (isExclude) {
-        result.excludeCategories.push(value);
-      } else {
-        result.categories.push(value);
-      }
-    } else if (normalizedPrefix === "provider") {
-      result.provider = value;
-    } else if (normalizedPrefix === "id") {
-      result.externalId = value;
-    }
-
-    // 매칭된 부분을 제거
-    remainingQuery = remainingQuery.replace(fullMatch, "");
-  }
-
-  // 불완전한 -?prefix: 형태 제거 (값이 없는 경우)
-  remainingQuery = remainingQuery
-    .replaceAll(new RegExp(String.raw`-?(?:${prefixPattern}):(\s|$)`, "g"), "")
-    .trim();
-
-  // 남은 텍스트 (공백 제거)
-  const trimmed = remainingQuery.trim();
-  if (trimmed) {
-    result.textQuery = trimmed;
-  }
-
-  return result;
-}
 
 /**
  * 정규식 특수 문자 escape
@@ -353,7 +256,7 @@ export function useSearch(sourcePaths: () => string[]) {
   // 파싱된 검색어
   const parsedQuery = computed(() => {
     if (!searchQuery.value) return null;
-    return parseSearchQuery(searchQuery.value);
+    return parseSearch(searchQuery.value);
   });
 
   // 모든 페이지의 게임을 하나의 배열로 병합
@@ -374,22 +277,7 @@ export function useSearch(sourcePaths: () => string[]) {
   // 특수 검색어만 적용한 검색어 문자열 (랜덤 버튼 활성화용)
   const specialOnlyQuery = computed(() => {
     const parsed = parsedQuery.value;
-    if (!parsed) return "";
-
-    const parts: string[] = [];
-    if (parsed.provider) parts.push(`provider:${parsed.provider}`);
-    if (parsed.externalId) parts.push(`id:${parsed.externalId}`);
-    for (const circle of parsed.circles) parts.push(`circle:${circle}`);
-    for (const tag of parsed.tags) parts.push(`tag:${tag}`);
-    for (const category of parsed.categories)
-      parts.push(`category:${category}`);
-    // 제외 필터 추가
-    for (const tag of parsed.excludeTags) parts.push(`-tag:${tag}`);
-    for (const circle of parsed.excludeCircles) parts.push(`-circle:${circle}`);
-    for (const category of parsed.excludeCategories)
-      parts.push(`-category:${category}`);
-
-    return parts.join(" ");
+    return parsed ? serializeConditions(parsed.tree) : "";
   });
 
   // 특수 검색어만 적용한 결과의 totalCount (랜덤 버튼 활성화용)

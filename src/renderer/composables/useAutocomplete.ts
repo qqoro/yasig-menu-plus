@@ -7,22 +7,18 @@
  * - Vue Query를 사용한 비동기 자동완성
  */
 
-import { ALL_VALID_PREFIXES } from "@/lib/search-prefix";
+import { resolveField } from "@main/lib/search-query";
 import { useQuery } from "@tanstack/vue-query";
 import { computed, ref } from "vue";
 
-type AutocompletePrefix =
-  | "tag"
-  | "circle"
-  | "category"
-  | "provider"
-  | "id"
-  | "태그"
-  | "서클"
-  | "카테고리"
-  | "제공자"
-  | "아이디"
-  | null;
+const VALUE_SUGGEST_KINDS = new Set([
+  "relation",
+  "provider",
+  "externalId",
+  "flag",
+]);
+
+type AutocompletePrefix = string | null;
 
 /**
  * useAutocomplete Composable
@@ -45,9 +41,9 @@ export function useAutocomplete() {
     const colonIndex = lastWord.indexOf(":");
     if (colonIndex > -1) {
       const prefix = lastWord.substring(0, colonIndex);
-      // 한글/영문 모두 유효한 prefix로 인식 (원본 유지)
-      if (ALL_VALID_PREFIXES.includes(prefix)) {
-        return prefix as AutocompletePrefix;
+      // 값 제안이 있는 필드만 prefix로 인식 (원본 유지)
+      if (VALUE_SUGGEST_KINDS.has(resolveField(prefix)?.kind ?? "")) {
+        return prefix;
       }
     }
     return null;

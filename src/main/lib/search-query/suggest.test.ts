@@ -1,0 +1,101 @@
+import { describe, expect, it } from "vitest";
+import { resolveField } from "./fields.js";
+import {
+  jamoOf,
+  koreanPartials,
+  suggestFieldNames,
+  suggestFlagValues,
+} from "./suggest.js";
+
+describe("koreanPartials", () => {
+  it("태그", () => {
+    expect([...koreanPartials("태그")].sort()).toEqual(
+      ["ㅌ", "태", "태ㄱ", "태그", "택"].sort(),
+    );
+  });
+
+  it("서클", () => {
+    expect(koreanPartials("서클")).toEqual(
+      expect.arrayContaining(["서ㅋ", "섴", "서크", "서클"]),
+    );
+  });
+
+  it("카테고리", () => {
+    expect(koreanPartials("카테고리")).toEqual(
+      expect.arrayContaining(["카ㅌ", "캍", "카테", "카텍", "카테고리"]),
+    );
+  });
+});
+
+describe("jamoOf", () => {
+  it("음절을 자모로 풀고 겹모음·겹받침도 나눈다", () => {
+    expect(jamoOf("숨김")).toBe("ㅅㅜㅁㄱㅣㅁ");
+    expect(jamoOf("즑")).toBe("ㅈㅡㄹㄱ");
+    expect(jamoOf("과")).toBe("ㄱㅗㅏ");
+    expect(jamoOf("의")).toBe("ㅇㅡㅣ");
+  });
+
+  it("낱자모도 같은 순서로 푼다", () => {
+    expect(jamoOf("ㄺ")).toBe("ㄹㄱ");
+    expect(jamoOf("ㅘ")).toBe("ㅗㅏ");
+    expect(jamoOf("숨ㄱ")).toBe("ㅅㅜㅁㄱ");
+  });
+
+  it("한글이 아닌 문자는 그대로", () => {
+    expect(jamoOf("fav")).toBe("fav");
+  });
+});
+
+describe("suggestFieldNames", () => {
+  it("빈 입력은 모든 필드를 영문, 한글 순으로 반환", () => {
+    const r = suggestFieldNames("");
+    expect(r).toHaveLength(34);
+    expect(r.slice(0, 4)).toEqual(["tag:", "태그:", "circle:", "서클:"]);
+  });
+
+  it("영문 startsWith", () => {
+    expect(suggestFieldNames("t")).toEqual(["tag:"]);
+    expect(suggestFieldNames("c")).toEqual(["circle:", "category:"]);
+  });
+
+  it("한글 입력 중간 상태", () => {
+    expect(suggestFieldNames("태")).toContain("태그:");
+    expect(suggestFieldNames("ㄷ")).toContain("다운로드:");
+  });
+
+  it("일치 없음", () => {
+    expect(suggestFieldNames("zzz")).toEqual([]);
+  });
+});
+
+describe("suggestFlagValues", () => {
+  const is = resolveField("is")!;
+
+  it("영문 startsWith", () => {
+    expect(suggestFlagValues(is, "f")).toEqual(["fav"]);
+  });
+
+  it("빈 입력은 전체 14개", () => {
+    const r = suggestFlagValues(is, "");
+    expect(r).toHaveLength(14);
+    expect(r.slice(0, 4)).toEqual(["fav", "즐겨찾기", "clear", "클리어"]);
+    expect(r).toEqual(expect.arrayContaining(["game", "게임"]));
+  });
+
+  it.each([
+    ["숨ㄱ", "숨김"],
+    ["숨기", "숨김"],
+    ["즑", "즐겨찾기"],
+    ["겡", "게임"],
+  ])("한글 조합 중 %s 에 %s 제안", (input, expected) => {
+    expect(suggestFlagValues(is, input)).toContain(expected);
+  });
+
+  it("썸ㄴ 에 썸네일 제안", () => {
+    expect(suggestFlagValues(resolveField("has")!, "썸ㄴ")).toEqual(["썸네일"]);
+  });
+
+  it("flags 없는 필드는 빈 배열", () => {
+    expect(suggestFlagValues(resolveField("tag")!, "")).toEqual([]);
+  });
+});

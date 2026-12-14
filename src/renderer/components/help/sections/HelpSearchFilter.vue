@@ -2,28 +2,24 @@
 import { Search, Filter, Ban } from "lucide-vue-next";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useIsNewCard } from "@/composables/useHelpRedDot";
+import { FIELD_DEFS } from "@main/lib/search-query";
 
 const isNewCard = useIsNewCard();
 
-const specialQueries = [
-  { prefix: "tag:", description: "태그명으로 검색", example: "tag:RPG" },
-  {
-    prefix: "circle:",
-    description: "서클명으로 검색",
-    example: "circle:서클명",
-  },
-  {
-    prefix: "category:",
-    description: "카테고리로 검색",
-    example: "category:액션",
-  },
-  {
-    prefix: "provider:",
-    description: "수집 제공자로 검색",
-    example: "provider:steam",
-  },
-  { prefix: "id:", description: "외부 ID로 검색", example: "id:RJ123456" },
-];
+const TEXT_KINDS = ["relation", "provider", "externalId", "memo"];
+const RANGE_KINDS = ["count", "rating", "duration", "size", "date"];
+
+const specialQueries = FIELD_DEFS.filter((def) =>
+  TEXT_KINDS.includes(def.kind),
+).map((def) => ({
+  prefix: `${def.en}:`,
+  description: `${def.label} 검색`,
+  example: def.example,
+}));
+
+const rangeFields = FIELD_DEFS.filter((def) => RANGE_KINDS.includes(def.kind));
+const flagFields = FIELD_DEFS.filter((def) => def.kind === "flag");
+const operators = [">", ">=", "<", "<=", ":"];
 </script>
 
 <template>
@@ -101,6 +97,111 @@ const specialQueries = [
               {{ query.prefix }}
             </kbd>
           </div>
+        </div>
+      </CardContent>
+    </Card>
+
+    <!-- 고급 검색 조건 -->
+    <Card id="search-filter--advanced-query" class="gap-2">
+      <CardHeader class="pb-2">
+        <CardTitle class="flex items-center gap-2 text-sm">
+          <Search :size="16" />
+          고급 검색 조건
+          <span
+            v-if="isNewCard('search-filter--advanced-query')"
+            class="bg-destructive/15 text-destructive rounded px-1 text-[10px] font-semibold"
+          >
+            NEW
+          </span>
+        </CardTitle>
+      </CardHeader>
+      <CardContent class="flex flex-col gap-4">
+        <p class="text-muted-foreground text-sm">
+          숫자와 날짜는 비교 연산자로 범위를 지정할 수 있습니다. 필드 이름은
+          영문과 한글 모두 사용할 수 있고, 여러 조건은 띄어쓰기로 이어 쓰면 모두
+          만족하는 게임만 찾습니다.
+        </p>
+
+        <div class="flex flex-col gap-2.5">
+          <div
+            v-for="field in rangeFields"
+            :key="field.id"
+            class="flex items-center justify-between gap-4"
+          >
+            <div class="flex flex-col">
+              <span class="text-sm">{{ field.label }}</span>
+              <span class="text-muted-foreground text-xs"
+                >예: {{ field.example }}</span
+              >
+            </div>
+            <kbd
+              class="bg-muted text-muted-foreground inline-flex items-center justify-center rounded border px-2 py-0.5 text-xs font-medium"
+            >
+              {{ field.en }} / {{ field.ko }}
+            </kbd>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-2">
+          <strong class="text-sm">상태 값 (is: / has:)</strong>
+          <div
+            v-for="field in flagFields"
+            :key="field.id"
+            class="flex flex-col gap-1"
+          >
+            <span class="text-muted-foreground text-xs">
+              {{ field.en }}: / {{ field.ko }}: — {{ field.label }}
+            </span>
+            <ul class="text-muted-foreground flex flex-col gap-0.5 text-sm">
+              <li v-for="flag in field.flags" :key="flag.id">
+                <kbd
+                  class="bg-muted text-muted-foreground inline-flex items-center justify-center rounded border px-1.5 py-0.5 text-xs font-medium"
+                  >{{ field.en }}:{{ flag.en }}</kbd
+                >
+                {{ flag.ko }} · {{ flag.label }}
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-1.5">
+          <strong class="text-sm">연산자</strong>
+          <div class="flex flex-wrap gap-1.5">
+            <kbd
+              v-for="op in operators"
+              :key="op"
+              class="bg-muted text-muted-foreground inline-flex min-w-8 items-center justify-center rounded border px-1.5 py-0.5 text-xs font-medium"
+              >{{ op }}</kbd
+            >
+          </div>
+          <p class="text-muted-foreground text-sm">
+            <code>&gt;</code> 초과, <code>&gt;=</code> 이상,
+            <code>&lt;</code> 미만, <code>&lt;=</code> 이하입니다. 단위는
+            <code>10k</code>, <code>1gb</code>, <code>10h</code>처럼 붙여 쓸 수
+            있습니다.
+          </p>
+          <p class="text-muted-foreground text-sm">
+            <code>:</code>(또는 <code>=</code>)는 입력한 자릿수만큼의 구간에
+            맞는 값을 찾습니다. 예를 들어 <code>rating:4.5</code>는 4.5 이상 4.6
+            미만, <code>added:2024</code>는 2024년에 추가한 작품입니다.
+          </p>
+          <p class="text-muted-foreground text-sm">
+            날짜는 <code>2023</code>, <code>2023-06</code>,
+            <code>2023-06-15</code>처럼 씁니다. 날짜에 <code>&gt;</code>를 쓰면
+            그 기간이 끝난 뒤를 찾으므로 <code>release&gt;2023</code>은
+            2024년부터입니다.
+          </p>
+          <p class="text-muted-foreground text-sm">
+            단위를 생략하면 플레이 시간은 시간, 용량은 MB로 봅니다.
+          </p>
+        </div>
+
+        <div class="flex flex-col gap-1.5">
+          <strong class="text-sm">따옴표</strong>
+          <p class="text-muted-foreground text-sm">
+            값에 띄어쓰기가 있으면 따옴표로 감쌉니다. 예:
+            <code>circle:"Team ABC"</code>
+          </p>
         </div>
       </CardContent>
     </Card>

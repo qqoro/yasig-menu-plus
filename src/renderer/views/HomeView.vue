@@ -441,7 +441,6 @@ onMounted(() => {
             <SearchBar
               ref="searchBarRef"
               v-model="searchQuery"
-              placeholder="검색어를 입력하세요 (예: tag:RPG circle:name)"
               class="flex-1"
             />
 

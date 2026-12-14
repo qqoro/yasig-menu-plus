@@ -25,6 +25,7 @@ export const HELP_CARDS = {
   "search-filter": [
     "search-filter--basic-search",
     "search-filter--special-query",
+    "search-filter--advanced-query",
     "search-filter--autocomplete",
     "search-filter--exclude-search",
     "search-filter--filter-panel",

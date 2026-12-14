@@ -24,6 +24,12 @@ vi.mock("electron-log/renderer", () => ({
   },
 }));
 
+// vitest 설정에는 @main 별칭이 없으므로 실제 모듈로 연결한다
+vi.mock(
+  "@main/lib/search-query",
+  () => import("../../../main/lib/search-query/index"),
+);
+
 // toast 모킹
 vi.mock("vue-sonner", () => ({
   toast: {
@@ -164,7 +170,7 @@ describe("useRandomSelect", () => {
 
     await handleRandomSelect();
 
-    expect(searchQuery.value).toBe("번역된제목");
+    expect(searchQuery.value).toBe('"번역된제목"');
   });
 
   it("translatedTitle이 null이면 title을 검색어로 설정한다", async () => {
@@ -183,7 +189,7 @@ describe("useRandomSelect", () => {
 
     await handleRandomSelect();
 
-    expect(searchQuery.value).toBe("게임제목");
+    expect(searchQuery.value).toBe('"게임제목"');
   });
 
   it("특별 검색어 + 게임 반환 시 '특별필터 게임제목' 형식으로 검색어를 설정한다", async () => {
@@ -306,5 +312,56 @@ describe("useRandomSelect", () => {
     // reactive proxy가 섞이면 structuredClone(IPC 직렬화)에서 DataCloneError 발생
     expect(() => structuredClone(payload)).not.toThrow();
     expect(payload.searchQuery.filters.providers).toEqual(["dlsite", "steam"]);
+  });
+
+  it("제외·비교 조건을 그대로 유지하고 텍스트만 뺀다", async () => {
+    const searchQuery = ref("tag:RPG -tag:공포 rating>=4 마법");
+    const { handleRandomSelect } = useRandomSelect(
+      createOptions({ searchQuery }),
+    );
+
+    await handleRandomSelect();
+
+    expect(mockMutateAsync.mock.calls[0][0].searchQuery.query).toBe(
+      "tag:RPG -tag:공포 rating>=4",
+    );
+  });
+
+  it("결과 제목을 따옴표로 감싸 조건 뒤에 붙인다", async () => {
+    mockMutateAsync.mockResolvedValue({
+      game: {
+        path: "/g",
+        title: "가상 제목",
+        originalTitle: "x",
+        translatedTitle: null,
+      },
+    });
+    const searchQuery = ref("tag:RPG -tag:공포 rating>=4 마법");
+    const { handleRandomSelect } = useRandomSelect(
+      createOptions({ searchQuery }),
+    );
+
+    await handleRandomSelect();
+
+    expect(searchQuery.value).toBe('tag:RPG -tag:공포 rating>=4 "가상 제목"');
+  });
+
+  it("제목 안의 따옴표는 이스케이프한다", async () => {
+    mockMutateAsync.mockResolvedValue({
+      game: {
+        path: "/g",
+        title: 'Say "Hi"',
+        originalTitle: "x",
+        translatedTitle: null,
+      },
+    });
+    const searchQuery = ref("");
+    const { handleRandomSelect } = useRandomSelect(
+      createOptions({ searchQuery }),
+    );
+
+    await handleRandomSelect();
+
+    expect(searchQuery.value).toBe('"Say \\"Hi\\""');
   });
 });

@@ -19,7 +19,7 @@ import {
 } from "../db/test-utils.js";
 
 /**
- * parseSearchQuery / getAutocompleteSuggestionsHandler / getRandomGameHandler 테스트
+ * searchGames / getAutocompleteSuggestionsHandler / getRandomGameHandler 테스트
  * 실행: pnpm test -- src/main/handlers/home-search.test.ts
  */
 
@@ -96,11 +96,13 @@ vi.mock("../db/db-manager.js", () => ({
 
 // 모킹 후 import (vi.mock 호이스팅)
 import {
-  parseSearchQuery,
   getAutocompleteSuggestionsHandler,
   getRandomGameHandler,
+  searchGames,
   searchGamesHandler,
 } from "./home-search.js";
+import { FIELD_DEFS, suggestFieldNames } from "../lib/search-query/index.js";
+import { DATE_EXPRS, FLAG_SQL, NUMBER_EXPRS } from "./home-search-compile.js";
 
 let db: Knex;
 
@@ -160,185 +162,62 @@ function makeSearchPayload(overrides: Record<string, any> = {}): any {
 }
 
 // ============================================
-// parseSearchQuery — 순수 함수 단위 테스트
-// ============================================
-describe("parseSearchQuery", () => {
-  it("일반 텍스트만 있으면 textQuery로 파싱해야 한다", () => {
-    const result = parseSearchQuery("Dragon Quest");
-    expect(result.textQuery).toBe("Dragon Quest");
-    expect(result.tags).toEqual([]);
-    expect(result.circles).toEqual([]);
-    expect(result.categories).toEqual([]);
-    expect(result.provider).toBeUndefined();
-    expect(result.externalId).toBeUndefined();
-  });
-
-  it("tag:value를 파싱해야 한다", () => {
-    const result = parseSearchQuery("tag:RPG");
-    expect(result.tags).toEqual(["RPG"]);
-    expect(result.textQuery).toBeUndefined();
-  });
-
-  it("circle:value를 파싱해야 한다", () => {
-    const result = parseSearchQuery("circle:StudioA");
-    expect(result.circles).toEqual(["StudioA"]);
-    expect(result.textQuery).toBeUndefined();
-  });
-
-  it("category:value를 파싱해야 한다", () => {
-    const result = parseSearchQuery("category:Adventure");
-    expect(result.categories).toEqual(["Adventure"]);
-    expect(result.textQuery).toBeUndefined();
-  });
-
-  it("provider:value를 파싱해야 한다", () => {
-    const result = parseSearchQuery("provider:dlsite");
-    expect(result.provider).toBe("dlsite");
-    expect(result.textQuery).toBeUndefined();
-  });
-
-  it("id:value를 파싱해야 한다", () => {
-    const result = parseSearchQuery("id:RJ123456");
-    expect(result.externalId).toBe("RJ123456");
-    expect(result.textQuery).toBeUndefined();
-  });
-
-  it("한글 prefix 태그:를 파싱해야 한다", () => {
-    const result = parseSearchQuery("태그:판타지");
-    expect(result.tags).toEqual(["판타지"]);
-    expect(result.textQuery).toBeUndefined();
-  });
-
-  it("한글 prefix 서클:를 파싱해야 한다", () => {
-    const result = parseSearchQuery("서클:스튜디오A");
-    expect(result.circles).toEqual(["스튜디오A"]);
-  });
-
-  it("한글 prefix 카테고리:를 파싱해야 한다", () => {
-    const result = parseSearchQuery("카테고리:RPG");
-    expect(result.categories).toEqual(["RPG"]);
-  });
-
-  it("한글 prefix 제공자:를 파싱해야 한다", () => {
-    const result = parseSearchQuery("제공자:steam");
-    expect(result.provider).toBe("steam");
-  });
-
-  it("한글 prefix 아이디:를 파싱해야 한다", () => {
-    const result = parseSearchQuery("아이디:RJ999999");
-    expect(result.externalId).toBe("RJ999999");
-  });
-
-  it("텍스트 + prefix 복합 검색을 파싱해야 한다", () => {
-    const result = parseSearchQuery("Dragon tag:RPG circle:Studio");
-    expect(result.textQuery).toBe("Dragon");
-    expect(result.tags).toEqual(["RPG"]);
-    expect(result.circles).toEqual(["Studio"]);
-  });
-
-  it("여러 태그를 동시에 파싱해야 한다", () => {
-    const result = parseSearchQuery("tag:RPG tag:Fantasy tag:Pixel");
-    expect(result.tags).toEqual(["RPG", "Fantasy", "Pixel"]);
-    expect(result.textQuery).toBeUndefined();
-  });
-
-  it("빈 값 prefix를 무시해야 한다 (tag: 뒤에 공백)", () => {
-    const result = parseSearchQuery("tag: something");
-    // "tag:" 뒤에 공백이 오면 값이 없으므로 태그로 파싱되지 않아야 함
-    expect(result.tags).toEqual([]);
-    // "something"은 일반 텍스트로 남아야 함
-    expect(result.textQuery).toBe("something");
-  });
-
-  it("빈 쿼리를 올바르게 처리해야 한다", () => {
-    const result = parseSearchQuery("");
-    expect(result.textQuery).toBeUndefined();
-    expect(result.tags).toEqual([]);
-    expect(result.circles).toEqual([]);
-    expect(result.categories).toEqual([]);
-    expect(result.provider).toBeUndefined();
-    expect(result.externalId).toBeUndefined();
-  });
-
-  it("여러 종류의 prefix를 동시에 파싱해야 한다", () => {
-    const result = parseSearchQuery(
-      "GameTitle tag:RPG circle:Studio category:Action provider:dlsite id:RJ001",
-    );
-    expect(result.textQuery).toBe("GameTitle");
-    expect(result.tags).toEqual(["RPG"]);
-    expect(result.circles).toEqual(["Studio"]);
-    expect(result.categories).toEqual(["Action"]);
-    expect(result.provider).toBe("dlsite");
-    expect(result.externalId).toBe("RJ001");
-  });
-
-  it("한글과 영문 prefix를 혼합하여 파싱해야 한다", () => {
-    const result = parseSearchQuery("tag:RPG 서클:스튜디오");
-    expect(result.tags).toEqual(["RPG"]);
-    expect(result.circles).toEqual(["스튜디오"]);
-  });
-});
-
-// ============================================
 // getAutocompleteSuggestionsHandler — 자동완성 제안
 // ============================================
 describe("getAutocompleteSuggestionsHandler", () => {
-  describe("prefix 없는 경우 (부분 매칭)", () => {
-    it("빈 쿼리이면 모든 prefix 목록을 반환해야 한다", async () => {
+  describe("prefix 없는 경우 (필드 이름 제안)", () => {
+    it("빈 쿼리이면 모든 필드 이름을 반환해야 한다", async () => {
       const result = await getAutocompleteSuggestionsHandler({} as any, {
-        prefix: "" as any,
+        prefix: "",
         query: "",
       });
 
-      expect(result.suggestions).toEqual([
-        "tag:",
-        "태그:",
-        "circle:",
-        "서클:",
-        "category:",
-        "카테고리:",
-        "provider:",
-        "제공자:",
-        "id:",
-        "아이디:",
-      ]);
+      expect(result.suggestions).toEqual(suggestFieldNames(""));
+      expect(result.suggestions).toHaveLength(34);
     });
 
-    it("영문 부분 입력 시 매칭되는 prefix를 반환해야 한다 (t → tag:)", async () => {
+    it("부분 입력 시 매칭되는 필드 이름을 반환해야 한다 (do → download:)", async () => {
       const result = await getAutocompleteSuggestionsHandler({} as any, {
-        prefix: "" as any,
-        query: "t",
+        prefix: "",
+        query: "do",
       });
 
-      expect(result.suggestions).toContain("tag:");
-      // "t"로 시작하는 영문 prefix만 포함
-      expect(result.suggestions).not.toContain("circle:");
-      expect(result.suggestions).not.toContain("provider:");
+      expect(result.suggestions).toEqual(["download:"]);
     });
 
-    it("영문 부분 입력 시 여러 prefix가 매칭될 수 있다 (c → circle:, category:)", async () => {
+    it("매칭되는 필드가 없으면 빈 배열을 반환해야 한다", async () => {
       const result = await getAutocompleteSuggestionsHandler({} as any, {
-        prefix: "" as any,
-        query: "c",
-      });
-
-      expect(result.suggestions).toContain("circle:");
-      expect(result.suggestions).toContain("category:");
-    });
-
-    it("한글 부분 입력 시 매칭되는 한글 prefix를 반환해야 한다 (태 → 태그:)", async () => {
-      const result = await getAutocompleteSuggestionsHandler({} as any, {
-        prefix: "" as any,
-        query: "태",
-      });
-
-      expect(result.suggestions).toContain("태그:");
-    });
-
-    it("매칭되는 prefix가 없으면 빈 배열을 반환해야 한다", async () => {
-      const result = await getAutocompleteSuggestionsHandler({} as any, {
-        prefix: "" as any,
+        prefix: "",
         query: "xyz",
+      });
+
+      expect(result.suggestions).toEqual([]);
+    });
+  });
+
+  describe("prefix: flag / 기타 필드", () => {
+    it("is:f → fav", async () => {
+      const result = await getAutocompleteSuggestionsHandler({} as any, {
+        prefix: "is",
+        query: "f",
+      });
+
+      expect(result.suggestions).toEqual(["fav"]);
+    });
+
+    it("한글 필드 상태: 빈 쿼리는 플래그 14개를 반환해야 한다", async () => {
+      const result = await getAutocompleteSuggestionsHandler({} as any, {
+        prefix: "상태",
+        query: "",
+      });
+
+      expect(result.suggestions).toHaveLength(14);
+    });
+
+    it("값 제안이 없는 필드는 빈 배열을 반환해야 한다", async () => {
+      const result = await getAutocompleteSuggestionsHandler({} as any, {
+        prefix: "download",
+        query: "1",
       });
 
       expect(result.suggestions).toEqual([]);
@@ -464,8 +343,9 @@ describe("getAutocompleteSuggestionsHandler", () => {
         "dlsite",
         "steam",
         "getchu",
-        "cien",
+        "fanza",
         "itch",
+        "cien",
         "vndb",
       ]);
     });
@@ -1160,5 +1040,270 @@ describe("제공자 필터", () => {
 
     expect(result.game).not.toBeNull();
     expect(result.game!.title).toBe("Steam Game");
+  });
+});
+
+describe("고급 검색 문법", () => {
+  async function seed(
+    name: string,
+    overrides: Record<string, any> = {},
+  ): Promise<string> {
+    const path = `/library/path/${name}`;
+    await seedGame(db, {
+      path,
+      title: `${name} 가상게임`,
+      originalTitle: name,
+      source: "/library/path",
+      fingerprint: `fp-${name}`,
+      ...overrides,
+    });
+    return path;
+  }
+
+  async function search(
+    query: string,
+    filters: Record<string, boolean> = {},
+  ): Promise<string[]> {
+    const result = await searchGames({
+      sourcePaths: ["/library/path"],
+      searchQuery: { query, filters },
+    });
+    return result.games.map((g) => g.path).sort();
+  }
+
+  async function seedDownloads(): Promise<string[]> {
+    return [
+      await seed("dl-high", { downloadCount: 20000 }),
+      await seed("dl-low", { downloadCount: 5000 }),
+      await seed("dl-none", { downloadCount: null }),
+    ];
+  }
+
+  async function seedMyRatings(): Promise<string[]> {
+    const low = await seed("my-low");
+    const high = await seed("my-high");
+    const none = await seed("my-none");
+    await seedUserGameData(db, low, { rating: 2 });
+    await seedUserGameData(db, high, { rating: 4 });
+    return [low, high, none];
+  }
+
+  it("download>10k", async () => {
+    const [high] = await seedDownloads();
+    expect(await search("download>10k")).toEqual([high]);
+  });
+
+  it("제외 조건은 NULL 포함", async () => {
+    const [, low, none] = await seedDownloads();
+    expect(await search("-download>10k")).toEqual([low, none].sort());
+  });
+
+  it("rating:4.5", async () => {
+    const hit = await seed("r-455", { externalRating: 4.55 });
+    await seed("r-46", { externalRating: 4.6 });
+    await seed("r-449", { externalRating: 4.49 });
+    expect(await search("rating:4.5")).toEqual([hit]);
+  });
+
+  it("rating:3.7은 부동소수 오차로 3.8을 포함하지 않는다", async () => {
+    const exact = await seed("r-37", { externalRating: 3.7 });
+    const mid = await seed("r-375", { externalRating: 3.75 });
+    await seed("r-38", { externalRating: 3.8 });
+    expect(await search("rating:3.7")).toEqual([exact, mid].sort());
+  });
+
+  it("제외 조건은 유저 데이터 없는 게임 포함", async () => {
+    const [low, , none] = await seedMyRatings();
+    expect(await search("-myrating>3")).toEqual([low, none].sort());
+  });
+
+  it("playtime<1h", async () => {
+    const short = await seed("pt-short");
+    const long = await seed("pt-long");
+    const none = await seed("pt-none");
+    await seedUserGameData(db, short, { totalPlayTime: 1800 });
+    await seedUserGameData(db, long, { totalPlayTime: 7200 });
+    expect(await search("playtime<1h")).toEqual([none, short].sort());
+  });
+
+  it("size>1GB", async () => {
+    const big = await seed("sz-big", { sizeBytes: 2 * 1024 ** 3 });
+    await seed("sz-small", { sizeBytes: 500 * 1024 ** 2 });
+    await seed("sz-none", { sizeBytes: null });
+    expect(await search("size>1GB")).toEqual([big]);
+  });
+
+  it("review>=100", async () => {
+    const exact = await seed("rv-100", { externalReviewCount: 100 });
+    await seed("rv-99", { externalReviewCount: 99 });
+    expect(await search("review>=100")).toEqual([exact]);
+  });
+
+  it("release>=2023 / release:2023-06", async () => {
+    const june = await seed("rel-june", {
+      publishDate: new Date(2023, 5, 10).getTime(),
+    });
+    const later = await seed("rel-later", {
+      publishDate: new Date(2023, 6, 1).getTime(),
+    });
+    await seed("rel-old", { publishDate: new Date(2022, 11, 31).getTime() });
+    await seed("rel-none", { publishDate: null });
+    expect(await search("release>=2023")).toEqual([june, later].sort());
+    expect(await search("release:2023-06")).toEqual([june]);
+  });
+
+  it("added<2025", async () => {
+    const old = await seed("add-old", { createdAt: "2024-05-01 00:00:00" });
+    await seed("add-new", { createdAt: "2026-01-01 00:00:00" });
+    expect(await search("added<2025")).toEqual([old]);
+  });
+
+  it("lastplayed는 정수·문자열 저장 형식을 모두 비교", async () => {
+    const asNumber = await seed("lp-number");
+    const asText = await seed("lp-text");
+    const old = await seed("lp-old");
+    await seedUserGameData(db, asNumber, {
+      lastPlayedAt: new Date(2026, 7, 19).getTime(),
+    });
+    await seedUserGameData(db, asText, { lastPlayedAt: "2026-08-20 03:00:00" });
+    await seedUserGameData(db, old, {
+      lastPlayedAt: new Date(2025, 2, 1).getTime(),
+    });
+    expect(await search("lastplayed>=2026-08")).toEqual(
+      [asNumber, asText].sort(),
+    );
+  });
+
+  describe("상태 필드", () => {
+    let fav: string;
+    let clear: string;
+    let plain: string;
+    let nonGame: string;
+
+    beforeEach(async () => {
+      fav = await seed("st-fav", {
+        thumbnail: "thumb.jpg",
+        externalId: "RJ01000000",
+      });
+      clear = await seed("st-clear", {
+        memo: "주의 필요",
+        translatedTitle: "번역된 제목",
+      });
+      plain = await seed("st-plain", { memo: "", translatedTitle: "" });
+      nonGame = await seed("st-nongame", { hasExecutable: false });
+      await seedUserGameData(db, fav, { isFavorite: true });
+      await seedUserGameData(db, clear, {
+        isClear: true,
+        lastPlayedAt: new Date(2026, 0, 1).getTime(),
+      });
+    });
+
+    it("is:fav / -is:fav", async () => {
+      expect(await search("is:fav")).toEqual([fav]);
+      expect(await search("-is:fav")).toEqual([clear, nonGame, plain].sort());
+    });
+
+    it("is:clear / is:played / is:translated", async () => {
+      expect(await search("is:clear")).toEqual([clear]);
+      expect(await search("is:played")).toEqual([clear]);
+      expect(await search("is:translated")).toEqual([clear]);
+    });
+
+    it("is:game / -is:game", async () => {
+      expect(await search("is:game")).toEqual([clear, fav, plain].sort());
+      expect(await search("-is:game")).toEqual([nonGame]);
+    });
+
+    it("has:thumb / has:memo / has:id", async () => {
+      expect(await search("has:thumb")).toEqual([fav]);
+      expect(await search("has:memo")).toEqual([clear]);
+      expect(await search("has:id")).toEqual([fav]);
+    });
+
+    it("memo:주의 / -memo:주의는 메모 없는 게임 포함", async () => {
+      expect(await search("memo:주의")).toEqual([clear]);
+      expect(await search("-memo:주의")).toEqual([fav, nonGame, plain].sort());
+    });
+  });
+
+  it("is:hidden은 패널 기본값을 푼다", async () => {
+    const hidden = await seed("hd-hidden", { isHidden: true });
+    const visible = await seed("hd-visible");
+    expect(await search("is:hidden")).toEqual([hidden]);
+    expect(await search("-is:hidden")).toEqual([visible]);
+  });
+
+  it("tag=RPG / tag:RPG / provider:DLSITE", async () => {
+    const rpg = await seed("tg-rpg", { provider: "dlsite" });
+    const maker = await seed("tg-maker", { provider: "steam" });
+    await seedGameTag(db, rpg, "RPG");
+    await seedGameTag(db, maker, "RPG Maker");
+    expect(await search("tag=RPG")).toEqual([rpg]);
+    expect(await search("tag:RPG")).toEqual([maker, rpg].sort());
+    expect(await search("provider:DLSITE")).toEqual([rpg]);
+  });
+
+  it("기존 문법 호환", async () => {
+    const team = await seed("cp-team", { externalId: "RJ01000000" });
+    const other = await seed("cp-other");
+    await seedGameTag(db, team, "Team ABC");
+    await seedGameTag(db, other, "RPG");
+    await seedGameMaker(db, team, "서클A");
+    await seedGameMaker(db, other, "서클B");
+    expect(await search("tag:Team_ABC")).toEqual([team]);
+    expect(await search("태그:RPG")).toEqual([other]);
+    expect(await search("-circle:서클A")).toEqual([other]);
+    expect(await search("id:RJ01")).toEqual([team]);
+  });
+
+  it("특수 문자 제목", async () => {
+    const hello = await seed("sp-hello", { title: "Hello! 가상게임" });
+    await seed("sp-other", { title: "다른 가상게임" });
+    expect(await search("Hello!")).toEqual([hello]);
+  });
+
+  it("전각 공백이 든 제목", async () => {
+    const hit = await seed("fw-hit", { title: "가상\u3000마법전" });
+    await seed("fw-miss", { title: "가상 마법전" });
+    expect(await search("가상\u3000마법전")).toEqual([hit]);
+  });
+
+  it("잘못된 값은 제목 검색어", async () => {
+    await seedDownloads();
+    expect(await search("download>abc")).toEqual([]);
+  });
+
+  it("랜덤 선택에도 같은 조건이 적용된다", async () => {
+    const high = await seed("rd-high", { downloadCount: 20000 });
+    await seed("rd-low", { downloadCount: 5000 });
+    for (let i = 0; i < 5; i++) {
+      const result = await getRandomGameHandler({} as any, {
+        sourcePaths: ["/library/path"],
+        searchQuery: { query: "download>10k", filters: {} },
+      });
+      expect(result.game?.path).toBe(high);
+    }
+  });
+});
+
+describe("검색 필드 SQL 매핑", () => {
+  it("모든 상태 값에 SQL이 있다", () => {
+    const missing = FIELD_DEFS.filter((def) => def.kind === "flag").flatMap(
+      (def) =>
+        (def.flags ?? [])
+          .map((flag) => `${def.id}:${flag.id}`)
+          .filter((key) => !FLAG_SQL[key]),
+    );
+    expect(missing).toEqual([]);
+  });
+
+  it("모든 숫자·날짜 필드에 식이 있다", () => {
+    const missing = FIELD_DEFS.filter((def) =>
+      def.kind === "date"
+        ? !DATE_EXPRS[def.id]
+        : ["count", "rating", "duration", "size"].includes(def.kind) &&
+          !NUMBER_EXPRS[def.id],
+    ).map((def) => def.id);
+    expect(missing).toEqual([]);
   });
 });

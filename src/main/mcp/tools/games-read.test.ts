@@ -129,6 +129,26 @@ describe("searchGamesTool", () => {
     });
     expect(result.games.map((g) => g.path)).toEqual(["/games/b"]);
   });
+
+  it("해석하지 못한 검색 조건은 warnings로 알려야 한다", async () => {
+    const result = await searchGamesTool({
+      query: "download>abc",
+      limit: 50,
+      offset: 0,
+    });
+    expect(result.warnings).toEqual([
+      "download>abc — 숫자가 아니라서 제목 검색어로 처리했어요",
+    ]);
+  });
+
+  it("경고가 없으면 warnings 키를 넣지 않아야 한다", async () => {
+    const result = await searchGamesTool({
+      query: "tag:RPG",
+      limit: 50,
+      offset: 0,
+    });
+    expect(result).not.toHaveProperty("warnings");
+  });
 });
 
 describe("getGameTool", () => {

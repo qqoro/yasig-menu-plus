@@ -113,6 +113,7 @@ yasig-menu-plus/
 │   │   │   ├── home.ts            # Barrel re-export of home-*.ts modules
 │   │   │   ├── home-scan.ts       # Library folder scanning
 │   │   │   ├── home-search.ts     # Search/filtering
+│   │   │   ├── home-search-compile.ts # Search tree → Knex where
 │   │   │   ├── home-library.ts    # Library path management
 │   │   │   ├── home-playtime.ts   # Play time recording
 │   │   │   ├── home-game-control.ts # Launch, hide, favorite toggles
@@ -150,7 +151,7 @@ yasig-menu-plus/
 │   │   ├── lib/           # Utility modules
 │   │   │   ├── fingerprint.ts     # SHA-256 hash for game identification
 │   │   │   ├── scan-logic.ts      # Folder scan & executable detection
-│   │   │   ├── search-prefix.ts   # Search filter parsing (tag:, circle:, etc.)
+│   │   │   ├── search-query/      # Search syntax: tokenizer, parser, field registry (shared with renderer)
 │   │   │   ├── external-id.ts     # External work ID extraction (RJ/ST/GC/FANZA/ITCH/CE/VNDB codes, store URLs)
 │   │   │   ├── rename-template.ts # Rename template parsing ({title}, {externalId}, ...)
 │   │   │   ├── scan-diff.ts       # Diffing scan results against the DB

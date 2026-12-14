@@ -22,6 +22,7 @@ import {
   exportColumnLabels,
   rowsToTsv,
 } from "../../lib/export-format.js";
+import { FIELD_DEFS, parseSearch } from "../../lib/search-query/index.js";
 import {
   toGameDetailSummary,
   toGameSummary,
@@ -46,13 +47,15 @@ const SORT_BY = [
   "size",
 ] as const;
 
+const QUERY_FIELD_NAMES = FIELD_DEFS.map((f) => f.en).join(", ");
+
 export const searchGamesInput = {
   query: z
     .string()
     .max(500)
     .optional()
     .describe(
-      "Same syntax as the app search box. Prefixes: tag:, circle:, category:, provider:, id:. Korean prefixes also work.",
+      `Same syntax as the app search box. Fields (name:value, Korean names also work): ${QUERY_FIELD_NAMES}. Numeric/date fields take operators > >= < <= = and ranges, e.g. download>10k rating>=4.2 release>=2023 is:fav. Prefix a term with - to negate (-tag:X). Unparsed terms fall back to title search and are reported in 'warnings'.`,
     ),
   filters: z
     .object({
@@ -87,6 +90,7 @@ export interface SearchGamesOutput {
   offset: number;
   limit: number;
   games: GameSummary[];
+  warnings?: string[];
 }
 
 export async function searchGamesTool(
@@ -103,11 +107,15 @@ export async function searchGamesTool(
       offset: input.offset,
     },
   });
+  const warnings = parseSearch(input.query ?? "").warnings.map(
+    (w) => `${w.raw} — ${w.message}`,
+  );
   return {
     total: result.totalCount,
     offset: input.offset,
     limit: input.limit,
     games: result.games.map(toGameSummary),
+    ...(warnings.length > 0 ? { warnings } : {}),
   };
 }
 

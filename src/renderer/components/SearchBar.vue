@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { parseSearch, resolveField } from "@main/lib/search-query";
 import { Search, X } from "lucide-vue-next";
-import { nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useAutocomplete } from "../composables/useAutocomplete";
 import { Input } from "./ui/input";
 
@@ -14,7 +15,7 @@ interface Emits {
 }
 
 const props = withDefaults(defineProps<Props>(), {
-  placeholder: "검색어를 입력하세요 (예: tag:RPG circle:name)",
+  placeholder: "검색어를 입력하세요 (예: tag:RPG download>10k)",
 });
 
 const emit = defineEmits<Emits>();
@@ -35,6 +36,8 @@ const {
   resetAutocomplete,
   showAutocompleteAtCursor,
 } = useAutocomplete();
+
+const warnings = computed(() => parseSearch(props.modelValue).warnings);
 
 const inputRef = ref<InstanceType<typeof Input> | null>(null);
 const autocompleteRef = ref<HTMLDivElement | null>(null);
@@ -67,13 +70,11 @@ function clearInput(): void {
 
 // 자동완성 항목 선택
 function selectItem(suggestion: string): void {
-  // tag, circle, category (한글 포함)는 띄어쓰기를 _로 변환
+  // 관계 필드(tag/circle/category)는 띄어쓰기를 _로 변환
   let finalSuggestion = suggestion;
   if (
     currentPrefix.value &&
-    ["tag", "circle", "category", "태그", "서클", "카테고리"].includes(
-      currentPrefix.value,
-    )
+    resolveField(currentPrefix.value)?.kind === "relation"
   ) {
     finalSuggestion = suggestion.replace(/\s+/g, "_");
   }
@@ -223,6 +224,16 @@ defineExpose({
       >
         <X :size="16" />
       </button>
+    </div>
+
+    <!-- 잘못된 조건 경고 -->
+    <div
+      v-if="warnings.length > 0"
+      class="text-destructive flex flex-col gap-0.5 pt-1 text-xs"
+    >
+      <div v-for="(warning, index) in warnings" :key="index">
+        ⚠ {{ warning.raw }} — {{ warning.message }}
+      </div>
     </div>
 
     <!-- 자동완성 팝업 -->

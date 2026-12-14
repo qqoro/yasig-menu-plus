@@ -1,21 +1,23 @@
 /**
  * 게임 검색, 필터링, 랜덤, 자동완성 핸들러
  *
- * - 고급 검색 파싱 (tag:, circle:, category:, provider:, id:)
+ * - 검색 문법 적용 (home-search-compile.ts)
  * - 필터 및 정렬 적용
  * - 랜덤 게임 조회
  * - 자동완성 제안
  */
 
 import type { IpcMainInvokeEvent } from "electron";
+import type { Knex } from "knex";
 import { db } from "../db/db-manager.js";
 import type { IpcMainEventMap, IpcRendererEventMap } from "../events.js";
 import {
-  ENGLISH_PREFIXES,
-  KOREAN_PREFIX_PARTIALS,
-  KOREAN_PREFIXES,
-  normalizeToEnglish,
-} from "../lib/search-prefix.js";
+  hasPositiveFlag,
+  parseSearch,
+  resolveField,
+  suggestFieldNames,
+  suggestFlagValues,
+} from "../lib/search-query/index.js";
 import { getOfflineLibraryPaths } from "../services/library-paths.js";
 import {
   DEFAULT_TITLE_DISPLAY_PRIORITY,
@@ -38,6 +40,7 @@ async function pathExists(p: string): Promise<boolean> {
     return false;
   }
 }
+import { applySearchTree } from "./home-search-compile.js";
 import {
   buildGameItems,
   buildTitleOrderParts,
@@ -45,100 +48,64 @@ import {
   loadRelationsAndGroup,
 } from "./home-utils.js";
 
-/**
- * 고급 검색 파싱 결과
- */
-interface ParsedSearchQuery {
-  textQuery?: string;
-  provider?: string;
-  externalId?: string;
-  circles: string[];
-  tags: string[];
-  categories: string[];
-  excludeCircles: string[];
-  excludeTags: string[];
-  excludeCategories: string[];
-}
+type SearchQuery = IpcRendererEventMap["searchGames"]["searchQuery"];
 
 /**
- * 고급 검색 문법 파싱
- * - provider:dlsite / 제공자:dlsite
- * - id:RJ123456 / 아이디:RJ123456
- * - circle:name / 서클:name
- * - tag:value / 태그:value
- * - category:RPG / 카테고리:RPG
- * - -tag:RPG / -circle:name / -category:Action (제외 검색)
+ * 필터 패널 조건과 검색어 조건을 함께 적용 (검색·랜덤 공용)
  */
-export function parseSearchQuery(query: string): ParsedSearchQuery {
-  const result: ParsedSearchQuery = {
-    circles: [],
-    tags: [],
-    categories: [],
-    excludeCircles: [],
-    excludeTags: [],
-    excludeCategories: [],
-  };
+function applyFiltersAndSearch(
+  query: Knex.QueryBuilder,
+  searchQuery: SearchQuery,
+): { query: Knex.QueryBuilder; textTerm: string | undefined } {
+  const { filters } = searchQuery;
+  const { tree } = parseSearch(searchQuery.query ?? "");
 
-  // 한글+영문 prefix 패턴 생성
-  const allPrefixes = [...ENGLISH_PREFIXES, ...KOREAN_PREFIXES];
-  const prefixPattern = allPrefixes.join("|");
-  const prefixRegex = new RegExp(String.raw`-?(${prefixPattern}):(\S+)`, "g");
-
-  let remainingQuery = query;
-  let match;
-
-  while ((match = prefixRegex.exec(query)) !== null) {
-    const fullMatch = match[0];
-    const rawPrefix = match[1];
-    const value = match[2];
-    const isExclude = fullMatch.startsWith("-");
-    if (!value) continue;
-
-    // 한글/영문을 영문으로 정규화
-    const normalizedPrefix = normalizeToEnglish(rawPrefix);
-    if (!normalizedPrefix) continue;
-
-    if (
-      normalizedPrefix === "circle" ||
-      normalizedPrefix === "tag" ||
-      normalizedPrefix === "category"
-    ) {
-      const fieldMap: Record<string, "circles" | "tags" | "categories"> = {
-        circle: "circles",
-        tag: "tags",
-        category: "categories",
-      };
-      const field = fieldMap[normalizedPrefix];
-      if (isExclude) {
-        const excludeField =
-          `exclude${field.charAt(0).toUpperCase() + field.slice(1)}` as
-            "excludeCircles" | "excludeTags" | "excludeCategories";
-        result[excludeField].push(value);
-      } else {
-        result[field].push(value);
-      }
-    } else if (normalizedPrefix === "provider") {
-      result.provider = value;
-    } else if (normalizedPrefix === "id") {
-      result.externalId = value;
-    }
-
-    // 매칭된 부분을 제거
-    remainingQuery = remainingQuery.replace(fullMatch, "");
+  // 숨김: 패널 기본값은 숨김 제외, 검색어의 is:hidden은 그 기본값을 푼다
+  if (filters.showHidden) {
+    query = query.where("games.isHidden", 1);
+  } else if (!hasPositiveFlag(tree, "is", "hidden")) {
+    query = query.where("games.isHidden", 0);
   }
 
-  // 불완전한 prefix: 형태 제거 (값이 없는 경우)
-  remainingQuery = remainingQuery
-    .replaceAll(new RegExp(String.raw`-?(?:${prefixPattern}):(\s|$)`, "g"), "")
-    .trim();
-
-  // 남은 텍스트 (공백 제거)
-  const trimmed = remainingQuery.trim();
-  if (trimmed) {
-    result.textQuery = trimmed;
+  if (filters.showFavorites && !filters.showNotFavorites) {
+    query = query.where("userGameData.isFavorite", 1);
+  } else if (!filters.showFavorites && filters.showNotFavorites) {
+    query = query.where((qb) =>
+      qb
+        .where("userGameData.isFavorite", 0)
+        .orWhereNull("userGameData.isFavorite"),
+    );
   }
 
-  return result;
+  if (filters.showCleared && !filters.showNotCleared) {
+    query = query.where("userGameData.isClear", 1);
+  } else if (!filters.showCleared && filters.showNotCleared) {
+    // 유저 데이터가 없는 게임(NULL)도 클리어하지 않은 것으로 본다
+    query = query.where((qb) =>
+      qb.where("userGameData.isClear", 0).orWhereNull("userGameData.isClear"),
+    );
+  }
+
+  if (filters.showCompressed && !filters.showNotCompressed) {
+    query = query.where("isCompressFile", 1);
+  } else if (!filters.showCompressed && filters.showNotCompressed) {
+    query = query.where("isCompressFile", 0);
+  }
+
+  if (filters.showWithExternalId && !filters.showWithoutExternalId) {
+    query = query.whereNotNull("externalId").where("externalId", "!=", "");
+  } else if (!filters.showWithExternalId && filters.showWithoutExternalId) {
+    query = query.where((qb) =>
+      qb.whereNull("externalId").orWhere("externalId", "=", ""),
+    );
+  }
+
+  // 선택이 없으면 미수집 포함 전체
+  if (filters.providers && filters.providers.length > 0) {
+    query = query.whereIn("provider", filters.providers);
+  }
+
+  return applySearchTree(query, tree);
 }
 
 /**
@@ -201,174 +168,10 @@ export async function searchGames(
       "userGameData.totalPlayTime",
     );
 
-  // 필터 적용
-  const { filters, sortBy, sortOrder } = searchQuery;
-
-  // 숨김 게임 필터 (기본: 숨김 게임 제외, true면 숨겨진 게임만)
-  if (filters.showHidden) {
-    query = query.where("games.isHidden", 1);
-  } else {
-    query = query.where("games.isHidden", 0);
-  }
-
-  // 즐겨찾기 필터
-  if (filters.showFavorites && !filters.showNotFavorites) {
-    query = query.where("userGameData.isFavorite", 1);
-  } else if (!filters.showFavorites && filters.showNotFavorites) {
-    query = query.where((qb) =>
-      qb
-        .where("userGameData.isFavorite", 0)
-        .orWhereNull("userGameData.isFavorite"),
-    );
-  }
-
-  // 클리어 필터
-  if (filters.showCleared && !filters.showNotCleared) {
-    query = query.where("userGameData.isClear", 1);
-  } else if (!filters.showCleared && filters.showNotCleared) {
-    // 클리어하지 않음: isClear = 0 또는 유저 데이터 없음 (NULL)
-    query = query.where((qb) =>
-      qb.where("userGameData.isClear", 0).orWhereNull("userGameData.isClear"),
-    );
-  }
-  // 둘 다 true면 필터 적용 안 함 (모두 표시)
-
-  // 압축 파일 필터
-  if (filters.showCompressed && !filters.showNotCompressed) {
-    query = query.where("isCompressFile", 1);
-  } else if (!filters.showCompressed && filters.showNotCompressed) {
-    query = query.where("isCompressFile", 0);
-  }
-
-  // 외부 ID 필터
-  if (filters.showWithExternalId && !filters.showWithoutExternalId) {
-    query = query.whereNotNull("externalId").where("externalId", "!=", "");
-  } else if (!filters.showWithExternalId && filters.showWithoutExternalId) {
-    query = query.where((qb) =>
-      qb.whereNull("externalId").orWhere("externalId", "=", ""),
-    );
-  }
-
-  // 제공자 필터 (다중 선택 — 선택이 없으면 미수집 포함 전체)
-  if (filters.providers && filters.providers.length > 0) {
-    query = query.whereIn("provider", filters.providers);
-  }
-
-  // 텍스트 검색어 (정렬 우선순위 계산에도 사용)
-  let textSearchTerm: string | undefined;
-
-  // 검색어 파싱 및 적용
-  if (searchQuery.query) {
-    const parsed = parseSearchQuery(searchQuery.query);
-
-    // 텍스트 검색 (번역제목/제목/원본이름 + 라이브러리 루트 제외 상대 경로)
-    if (parsed.textQuery) {
-      const searchTerm = `%${parsed.textQuery}%`;
-      textSearchTerm = searchTerm;
-      query = query.where((qb) => {
-        qb.where("translatedTitle", "LIKE", searchTerm)
-          .orWhere("title", "LIKE", searchTerm)
-          .orWhere("originalTitle", "LIKE", searchTerm)
-          .orWhereRaw("substr(games.path, length(games.source) + 1) LIKE ?", [
-            searchTerm,
-          ]);
-      });
-      // 경로로만 매칭된 게임 표시용 플래그 (UI에서 매칭 이유 안내)
-      query = query.select(
-        db.raw(
-          "CASE WHEN translated_title LIKE ? OR title LIKE ? OR original_title LIKE ? THEN 0 ELSE 1 END as path_matched",
-          [searchTerm, searchTerm, searchTerm],
-        ),
-      );
-    }
-
-    // 제공자 필터
-    if (parsed.provider) {
-      query = query.where("provider", parsed.provider);
-    }
-
-    // 외부 ID 필터
-    if (parsed.externalId) {
-      // RJ 접두사가 있으면 제거하고 비교
-      const id = parsed.externalId.replace(/^RJ/i, "");
-      query = query.where((qb) => {
-        qb.where("externalId", "LIKE", `%${parsed.externalId}%`).orWhere(
-          "externalId",
-          "LIKE",
-          `%${id}%`,
-        );
-      });
-    }
-
-    // 서클/태그/카테고리 필터는 서브쿼리 또는 JOIN으로 처리
-    if (
-      parsed.circles.length > 0 ||
-      parsed.tags.length > 0 ||
-      parsed.categories.length > 0
-    ) {
-      // 관계 데이터 필터링을 위한 서브쿼리
-      for (const circle of parsed.circles) {
-        query = query.whereExists(
-          db("gameMakers")
-            .join("makers", "gameMakers.makerId", "makers.id")
-            .where("gameMakers.gamePath", db.ref("games.path"))
-            .where("makers.name", "LIKE", `%${circle}%`),
-        );
-      }
-
-      for (const tag of parsed.tags) {
-        query = query.whereExists(
-          db("gameTags")
-            .join("tags", "gameTags.tagId", "tags.id")
-            .where("gameTags.gamePath", db.ref("games.path"))
-            .where("tags.name", "LIKE", `%${tag}%`),
-        );
-      }
-
-      for (const category of parsed.categories) {
-        query = query.whereExists(
-          db("gameCategories")
-            .join("categories", "gameCategories.categoryId", "categories.id")
-            .where("gameCategories.gamePath", db.ref("games.path"))
-            .where("categories.name", "LIKE", `%${category}%`),
-        );
-      }
-    }
-
-    // 제외 서클/태그/카테고리 필터 (whereNotExists)
-    if (
-      parsed.excludeCircles.length > 0 ||
-      parsed.excludeTags.length > 0 ||
-      parsed.excludeCategories.length > 0
-    ) {
-      for (const circle of parsed.excludeCircles) {
-        query = query.whereNotExists(
-          db("gameMakers")
-            .join("makers", "gameMakers.makerId", "makers.id")
-            .where("gameMakers.gamePath", db.ref("games.path"))
-            .where("makers.name", "LIKE", `%${circle}%`),
-        );
-      }
-
-      for (const tag of parsed.excludeTags) {
-        query = query.whereNotExists(
-          db("gameTags")
-            .join("tags", "gameTags.tagId", "tags.id")
-            .where("gameTags.gamePath", db.ref("games.path"))
-            .where("tags.name", "LIKE", `%${tag}%`),
-        );
-      }
-
-      for (const category of parsed.excludeCategories) {
-        query = query.whereNotExists(
-          db("gameCategories")
-            .join("categories", "gameCategories.categoryId", "categories.id")
-            .where("gameCategories.gamePath", db.ref("games.path"))
-            .where("categories.name", "LIKE", `%${category}%`),
-        );
-      }
-    }
-  }
+  const { sortBy, sortOrder } = searchQuery;
+  const applied = applyFiltersAndSearch(query, searchQuery);
+  query = applied.query;
+  const textSearchTerm = applied.textTerm;
 
   // 정렬 적용
   const order = sortOrder === "asc" ? "asc" : "desc";
@@ -550,157 +353,7 @@ export async function getRandomGameHandler(
       "userGameData.rating",
     );
 
-  // 필터 적용
-  const { filters } = searchQuery;
-
-  // 숨김 게임 필터 (기본: 숨김 게임 제외, true면 숨겨진 게임만)
-  if (filters.showHidden) {
-    query = query.where("games.isHidden", 1);
-  } else {
-    query = query.where("games.isHidden", 0);
-  }
-
-  // 즐겨찾기 필터
-  if (filters.showFavorites && !filters.showNotFavorites) {
-    query = query.where("userGameData.isFavorite", 1);
-  } else if (!filters.showFavorites && filters.showNotFavorites) {
-    query = query.where((qb) =>
-      qb
-        .where("userGameData.isFavorite", 0)
-        .orWhereNull("userGameData.isFavorite"),
-    );
-  }
-
-  // 클리어 필터
-  if (filters.showCleared && !filters.showNotCleared) {
-    query = query.where("userGameData.isClear", 1);
-  } else if (!filters.showCleared && filters.showNotCleared) {
-    // 클리어하지 않음: isClear = 0 또는 유저 데이터 없음 (NULL)
-    query = query.where((qb) =>
-      qb.where("userGameData.isClear", 0).orWhereNull("userGameData.isClear"),
-    );
-  }
-
-  // 압축 파일 필터
-  if (filters.showCompressed && !filters.showNotCompressed) {
-    query = query.where("isCompressFile", 1);
-  } else if (!filters.showCompressed && filters.showNotCompressed) {
-    query = query.where("isCompressFile", 0);
-  }
-
-  // 외부 ID 필터
-  if (filters.showWithExternalId && !filters.showWithoutExternalId) {
-    query = query.whereNotNull("externalId").where("externalId", "!=", "");
-  } else if (!filters.showWithExternalId && filters.showWithoutExternalId) {
-    query = query.where((qb) =>
-      qb.whereNull("externalId").orWhere("externalId", "=", ""),
-    );
-  }
-
-  // 제공자 필터 (다중 선택 — 선택이 없으면 미수집 포함 전체)
-  if (filters.providers && filters.providers.length > 0) {
-    query = query.whereIn("provider", filters.providers);
-  }
-
-  // 검색어 파싱 및 적용
-  if (searchQuery.query) {
-    const parsed = parseSearchQuery(searchQuery.query);
-
-    // 텍스트 검색 (번역제목 > 제목 > 원본이름 순서)
-    if (parsed.textQuery) {
-      const searchTerm = `%${parsed.textQuery}%`;
-      query = query.where((qb) => {
-        qb.where("translatedTitle", "LIKE", searchTerm)
-          .orWhere("title", "LIKE", searchTerm)
-          .orWhere("originalTitle", "LIKE", searchTerm);
-      });
-    }
-
-    // 제공자 필터
-    if (parsed.provider) {
-      query = query.where("provider", parsed.provider);
-    }
-
-    // 외부 ID 필터
-    if (parsed.externalId) {
-      const id = parsed.externalId.replace(/^RJ/i, "");
-      query = query.where((qb) => {
-        qb.where("externalId", "LIKE", `%${parsed.externalId}%`).orWhere(
-          "externalId",
-          "LIKE",
-          `%${id}%`,
-        );
-      });
-    }
-
-    // 서클/태그/카테고리 필터
-    if (
-      parsed.circles.length > 0 ||
-      parsed.tags.length > 0 ||
-      parsed.categories.length > 0
-    ) {
-      for (const circle of parsed.circles) {
-        query = query.whereExists(
-          db("gameMakers")
-            .join("makers", "gameMakers.makerId", "makers.id")
-            .where("gameMakers.gamePath", db.ref("games.path"))
-            .where("makers.name", "LIKE", `%${circle}%`),
-        );
-      }
-
-      for (const tag of parsed.tags) {
-        query = query.whereExists(
-          db("gameTags")
-            .join("tags", "gameTags.tagId", "tags.id")
-            .where("gameTags.gamePath", db.ref("games.path"))
-            .where("tags.name", "LIKE", `%${tag}%`),
-        );
-      }
-
-      for (const category of parsed.categories) {
-        query = query.whereExists(
-          db("gameCategories")
-            .join("categories", "gameCategories.categoryId", "categories.id")
-            .where("gameCategories.gamePath", db.ref("games.path"))
-            .where("categories.name", "LIKE", `%${category}%`),
-        );
-      }
-    }
-
-    // 제외 서클/태그/카테고리 필터 (whereNotExists)
-    if (
-      parsed.excludeCircles.length > 0 ||
-      parsed.excludeTags.length > 0 ||
-      parsed.excludeCategories.length > 0
-    ) {
-      for (const circle of parsed.excludeCircles) {
-        query = query.whereNotExists(
-          db("gameMakers")
-            .join("makers", "gameMakers.makerId", "makers.id")
-            .where("gameMakers.gamePath", db.ref("games.path"))
-            .where("makers.name", "LIKE", `%${circle}%`),
-        );
-      }
-
-      for (const tag of parsed.excludeTags) {
-        query = query.whereNotExists(
-          db("gameTags")
-            .join("tags", "gameTags.tagId", "tags.id")
-            .where("gameTags.gamePath", db.ref("games.path"))
-            .where("tags.name", "LIKE", `%${tag}%`),
-        );
-      }
-
-      for (const category of parsed.excludeCategories) {
-        query = query.whereNotExists(
-          db("gameCategories")
-            .join("categories", "gameCategories.categoryId", "categories.id")
-            .where("gameCategories.gamePath", db.ref("games.path"))
-            .where("categories.name", "LIKE", `%${category}%`),
-        );
-      }
-    }
-  }
+  query = applyFiltersAndSearch(query, searchQuery).query;
 
   // 전체 개수 조회
   const countQuery = query.clone();
@@ -753,8 +406,8 @@ export async function getRandomGameHandler(
 /**
  * 자동완성 제안 핸들러
  * 두 단계 자동완성:
- * 1. 부분 입력 시 prefix 목록 반환 (t → tag:, 태 → 태그:)
- * 2. prefix 선택 후 해당 값 목록 반환
+ * 1. prefix가 비면 필드 이름 목록 반환 (do → download:)
+ * 2. prefix가 있으면 해당 필드의 값 목록 반환
  */
 export async function getAutocompleteSuggestionsHandler(
   _event: IpcMainInvokeEvent,
@@ -765,63 +418,16 @@ export async function getAutocompleteSuggestionsHandler(
   // 디버깅: 입력값 확인
   log.debug("Autocomplete prefix:", prefix, "query:", query);
 
-  // prefix가 지정되지 않은 경우 (부분 입력 매칭)
-  const trimmedQuery = query.trim();
-
-  // 부분 입력 시 prefix 목록 반환
+  // 필드 이름 제안
   if (!prefix) {
-    const prefixes: string[] = [];
-
-    // 빈 쿼리이면 모든 prefix 반환 (Ctrl+Space)
-    if (!trimmedQuery) {
-      return {
-        prefix: "",
-        query,
-        suggestions: [
-          "tag:",
-          "태그:",
-          "circle:",
-          "서클:",
-          "category:",
-          "카테고리:",
-          "provider:",
-          "제공자:",
-          "id:",
-          "아이디:",
-        ],
-      };
-    }
-
-    const lowerQuery = trimmedQuery.toLowerCase();
-
-    // 영문 부분 매칭 → 영문 prefix 제안 (startsWith로 간단하게)
-    for (const eng of ENGLISH_PREFIXES) {
-      if (eng.startsWith(lowerQuery)) {
-        prefixes.push(`${eng}:`);
-      }
-    }
-
-    // 한글 부분 매칭 → 한글 prefix 제안 (자소 분리 포함)
-    for (const [korean, parts] of Object.entries(KOREAN_PREFIX_PARTIALS)) {
-      if (parts.some((p) => trimmedQuery.endsWith(p))) {
-        prefixes.push(`${korean}:`);
-      }
-    }
-
-    return {
-      prefix: "",
-      query,
-      suggestions: prefixes,
-    };
+    return { prefix: "", query, suggestions: suggestFieldNames(query.trim()) };
   }
 
-  // prefix가 지정된 경우 해당 값 목록 반환
-  // 한글 prefix를 영문으로 정규화
-  const normalizedPrefix = normalizeToEnglish(prefix);
+  const field = resolveField(prefix);
   let suggestions: string[] = [];
 
-  if (normalizedPrefix) {
-    switch (normalizedPrefix) {
+  if (field) {
+    switch (field.id) {
       case "tag": {
         // 태그 자동완성
         const tags = await db("tags")
@@ -853,13 +459,24 @@ export async function getAutocompleteSuggestionsHandler(
         break;
       }
       case "provider": {
-        // 제공자는 고정값
-        const providers = ["dlsite", "steam", "getchu", "cien", "itch", "vndb"];
+        const providers = [
+          "dlsite",
+          "steam",
+          "getchu",
+          "fanza",
+          "itch",
+          "cien",
+          "vndb",
+        ];
         suggestions = providers.filter((p) =>
-          p.toLowerCase().startsWith(query.toLowerCase()),
+          p.startsWith(query.trim().toLowerCase()),
         );
         break;
       }
+      case "is":
+      case "has":
+        suggestions = suggestFlagValues(field, query);
+        break;
       case "id": {
         // 외부 ID 자동완성
         const ids = await db("games")
