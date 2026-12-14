@@ -686,6 +686,13 @@ async function runGoogleFallback(
   gamePath: string,
   gameTitle: string | undefined,
 ): Promise<void> {
+  // 판매 중단 등으로 이번에 썸네일을 못 받아도 기존 썸네일이 있으면 그대로 둔다
+  const current = await db("games")
+    .where("path", gamePath)
+    .select("thumbnail")
+    .first();
+  if (current?.thumbnail) return;
+
   const id = await GoogleCollector.getId(gamePath);
   if (!id) return;
 

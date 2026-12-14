@@ -467,6 +467,23 @@ describe("Google 검색 흐름", () => {
       expect(harness.downloadImage).not.toHaveBeenCalled();
     });
 
+    it("이미 썸네일이 있으면 보충 검색으로 바꾸지 않는다", async () => {
+      await seedGame(testDb, {
+        path: "/games/alpha",
+        thumbnail: "thumbs/existing.webp",
+      });
+      useThumbnailFallback();
+
+      const result = await handlers.runCollectorHandler(event, {
+        gamePath: "/games/alpha",
+        force: true,
+      });
+
+      expect(result).toEqual({ gamePath: "/games/alpha", success: true });
+      expect(harness.headlessBrowser.requests).toEqual([]);
+      expect(harness.downloadImage).not.toHaveBeenCalled();
+    });
+
     it("Google 이미지 검색을 끄면 보충 검색을 하지 않는다", async () => {
       await seedGame(testDb, { path: "/games/alpha" });
       useThumbnailFallback();

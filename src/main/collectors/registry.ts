@@ -121,51 +121,54 @@ export async function saveInfo(path: string, info: CollectorResult) {
     images,
   } = info;
 
-  // 1. 먼저 기존 이미지 파일들 삭제 (상대 경로를 절대 경로로 변환)
-  const existingImages = await db("gameImages")
-    .where({ game_path: path })
-    .select("path");
-  for (const image of existingImages) {
-    try {
-      await deleteImage(toAbsolutePath(image.path) ?? image.path);
-    } catch (error) {
-      log.warn("기존 이미지 파일 삭제 실패, 계속 진행:", error);
-    }
-  }
+  const existingGame = await db("games")
+    .where({ path })
+    .select("thumbnail")
+    .first();
+  const existingImagePaths: string[] = (
+    await db("gameImages").where({ game_path: path }).select("path")
+  ).map((image: { path: string }) => image.path);
 
-  // 2. 새 이미지 다운로드
-  let downloadedPaths: string[] = [];
+  // 판매 페이지가 내려가 빈 결과가 와도 기존 이미지를 잃지 않도록,
+  // 새로 받은 뒤에 교체하고 옛 파일은 커밋 후 지운다
   let thumbnailPath: string | null = null;
-
-  // 썸네일 다운로드 (항상 먼저)
   if (thumbnailUrl) {
     try {
       thumbnailPath = await downloadImage(thumbnailUrl, path, 0);
-      downloadedPaths.push(thumbnailPath);
     } catch (error) {
       log.warn(
-        `썸네일 다운로드 실패, 썸네일 없이 저장: ${thumbnailUrl}`,
+        `썸네일 다운로드 실패, 기존 썸네일 유지: ${thumbnailUrl}`,
         error,
       );
     }
   }
 
-  // images 배열 다운로드 (썸네일과 중복되면 건너뜀)
+  // 썸네일 실패 시에도 0번 파일(기존 썸네일)을 덮어쓰지 않도록 1번부터 저장
+  const extraPaths: string[] = [];
   for (const image of images) {
-    // 썸네일 URL과 같으면 건너뜀
     if (thumbnailUrl && image === thumbnailUrl) {
       continue;
     }
-    // 인덱스는 이미 썸네일 하나가 있으므로 +1
     try {
-      const filePath = await downloadImage(image, path, downloadedPaths.length);
-      downloadedPaths.push(filePath);
+      extraPaths.push(await downloadImage(image, path, extraPaths.length + 1));
     } catch (error) {
       log.warn(`이미지 다운로드 실패, 스킵: ${image}`, error);
     }
   }
 
-  // 3. 트랜잭션으로 DB 저장
+  const oldThumbnail: string | null = existingGame?.thumbnail ?? null;
+  const replaceImages = thumbnailPath !== null || extraPaths.length > 0;
+  // 썸네일만 실패했다면 기존 썸네일을 캐러셀 맨 앞에 남긴다
+  const leadImage =
+    thumbnailPath ??
+    (oldThumbnail && existingImagePaths.includes(oldThumbnail)
+      ? oldThumbnail
+      : null);
+  const newImagePaths = [
+    ...new Set([...(leadImage ? [leadImage] : []), ...extraPaths]),
+  ];
+
+  // 트랜잭션으로 DB 저장
   const tx = await db.transaction();
   try {
     // games 테이블 업데이트 (썸네일 경로 포함)
@@ -178,7 +181,7 @@ export async function saveInfo(path: string, info: CollectorResult) {
         downloadCount: downloadCount ?? undefined,
         externalId: externalId ?? undefined,
         provider: provider ?? undefined,
-        thumbnail: thumbnailPath, // 썸네일 경로 업데이트
+        thumbnail: thumbnailPath ?? undefined,
         isLoadedInfo: true,
       })
       .where({ path });
@@ -237,16 +240,12 @@ export async function saveInfo(path: string, info: CollectorResult) {
       }
     }
 
-    // 5. 기존 이미지 DB 레코드 삭제 (파일은 위에서 이미 삭제)
-    await tx("gameImages").delete().where({ game_path: path });
-
-    // 6. 다운로드된 이미지 경로들 저장
-    if (downloadedPaths.length > 0) {
-      // 이미지 경로들 DB 저장
-      for (let i = 0; i < downloadedPaths.length; i++) {
+    if (replaceImages) {
+      await tx("gameImages").delete().where({ game_path: path });
+      for (let i = 0; i < newImagePaths.length; i++) {
         await tx("gameImages").insert({
           game_path: path,
-          path: downloadedPaths[i],
+          path: newImagePaths[i],
           sort_order: i,
         });
       }
@@ -262,6 +261,19 @@ export async function saveInfo(path: string, info: CollectorResult) {
     log.error(`수집 정보 저장 실패: ${path}`, error);
     await tx.rollback();
     throw error;
+  }
+
+  if (!replaceImages) return;
+  // 새 파일이 같은 이름으로 덮어쓴 옛 파일은 지우면 안 된다
+  const absolute = (p: string) => toAbsolutePath(p) ?? p;
+  const keep = new Set(newImagePaths.map(absolute));
+  for (const oldPath of existingImagePaths) {
+    if (keep.has(absolute(oldPath))) continue;
+    try {
+      await deleteImage(absolute(oldPath));
+    } catch (error) {
+      log.warn("기존 이미지 파일 삭제 실패, 계속 진행:", error);
+    }
   }
 }
 
