@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { parseSearch, resolveField } from "@main/lib/search-query";
-import { Search, X } from "lucide-vue-next";
+import { removeWord, resolveField, searchChips } from "@main/lib/search-query";
+import { Search, TriangleAlert, X } from "lucide-vue-next";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useAutocomplete } from "../composables/useAutocomplete";
 import { Input } from "./ui/input";
@@ -37,7 +37,11 @@ const {
   showAutocompleteAtCursor,
 } = useAutocomplete();
 
-const warnings = computed(() => parseSearch(props.modelValue).warnings);
+const chips = computed(() => searchChips(props.modelValue));
+
+function removeChip(raw: string): void {
+  updateInput(removeWord(props.modelValue, raw));
+}
 
 const inputRef = ref<InstanceType<typeof Input> | null>(null);
 const autocompleteRef = ref<HTMLDivElement | null>(null);
@@ -226,16 +230,6 @@ defineExpose({
       </button>
     </div>
 
-    <!-- 잘못된 조건 경고 -->
-    <div
-      v-if="warnings.length > 0"
-      class="text-destructive flex flex-col gap-0.5 pt-1 text-xs"
-    >
-      <div v-for="(warning, index) in warnings" :key="index">
-        ⚠ {{ warning.raw }} — {{ warning.message }}
-      </div>
-    </div>
-
     <!-- 자동완성 팝업 -->
     <div
       v-if="showAutocomplete && suggestions.length > 0"
@@ -264,6 +258,47 @@ defineExpose({
       class="bg-popover border-border text-muted-foreground absolute z-50 mt-1 w-full rounded-md border px-3 py-2 text-sm shadow-lg"
     >
       검색 중...
+    </div>
+
+    <!-- 해석된 조건 뱃지: 팝업이 입력창 바로 아래에 붙도록 팝업 뒤에 둔다 -->
+    <div v-if="chips.length > 0" class="flex flex-wrap gap-1.5 pt-2">
+      <span
+        v-for="(chip, index) in chips"
+        :key="`${index}-${chip.raw}`"
+        class="inline-flex h-6 items-center gap-1.5 rounded-md border pr-1 pl-2 text-xs"
+        :class="{
+          'bg-secondary text-secondary-foreground': chip.kind === 'condition',
+          'text-muted-foreground border-dashed': chip.kind === 'excluded',
+          'bg-destructive/15 text-destructive border-destructive/35':
+            chip.kind === 'warning',
+        }"
+      >
+        <template v-if="chip.kind === 'warning'">
+          <TriangleAlert :size="12" />
+          <span>{{ chip.raw }}</span>
+          <span class="opacity-80">· {{ chip.value }}</span>
+        </template>
+        <template v-else>
+          <span
+            v-if="chip.kind === 'excluded'"
+            class="bg-muted rounded px-1 text-[10px] font-semibold"
+            >제외</span
+          >
+          <span class="text-muted-foreground">{{ chip.label }}</span>
+          <span v-if="chip.op" class="text-muted-foreground font-mono">{{
+            chip.op
+          }}</span>
+          <span class="font-medium">{{ chip.value }}</span>
+        </template>
+        <button
+          type="button"
+          class="hover:bg-accent hover:text-accent-foreground inline-flex size-4 items-center justify-center rounded transition-colors"
+          :aria-label="`${chip.raw} 지우기`"
+          @click="removeChip(chip.raw)"
+        >
+          <X :size="12" />
+        </button>
+      </span>
     </div>
   </div>
 </template>

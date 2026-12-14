@@ -423,20 +423,21 @@ onMounted(() => {
         <!-- 메인 컨텐츠 -->
         <div class="flex flex-1 flex-col overflow-hidden">
           <!-- 검색바 -->
-          <div class="flex items-center gap-2 border-b p-4">
-            <!-- 사이드바 토글 버튼 -->
-            <Button
-              @click="handleToggleSidebar"
-              variant="ghost"
-              size="icon"
-              class="shrink-0"
-              :title="
-                uiStore.sidebarCollapsed ? '사이드바 펼치기' : '사이드바 접기'
-              "
-            >
-              <PanelLeftClose v-if="!uiStore.sidebarCollapsed" :size="18" />
-              <PanelLeftOpen v-else :size="18" />
-            </Button>
+          <!-- 검색창 아래 조건 뱃지 줄이 생겨도 양옆 버튼은 입력창(h-10) 높이에 맞춘다 -->
+          <div class="flex items-start gap-2 border-b p-4">
+            <div class="flex h-10 shrink-0 items-center">
+              <Button
+                @click="handleToggleSidebar"
+                variant="ghost"
+                size="icon"
+                :title="
+                  uiStore.sidebarCollapsed ? '사이드바 펼치기' : '사이드바 접기'
+                "
+              >
+                <PanelLeftClose v-if="!uiStore.sidebarCollapsed" :size="18" />
+                <PanelLeftOpen v-else :size="18" />
+              </Button>
+            </div>
 
             <SearchBar
               ref="searchBarRef"
@@ -448,7 +449,7 @@ onMounted(() => {
             <RouterLink
               v-if="hideAllTags"
               :to="{ path: '/settings', query: { focus: 'hidden-tags' } }"
-              class="shrink-0"
+              class="flex h-10 shrink-0 items-center"
             >
               <Button
                 variant="outline"
@@ -461,7 +462,10 @@ onMounted(() => {
             </RouterLink>
 
             <!-- 보유 확인 — 작품 목록을 붙여넣어 여러 개를 한꺼번에 찾기 -->
-            <RouterLink to="/list-check" class="shrink-0">
+            <RouterLink
+              to="/list-check"
+              class="flex h-10 shrink-0 items-center"
+            >
               <Button
                 variant="outline"
                 title="작품 목록을 붙여넣어 보유 여부 확인"

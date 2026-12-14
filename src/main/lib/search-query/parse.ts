@@ -90,6 +90,21 @@ function normalizeOp(rawOp: string): Op {
   ) as Op;
 }
 
+/** 조건 모양의 단어를 필드 이름·연산자·값(따옴표 해제)으로 나눈다 */
+export function splitCondition(
+  raw: string,
+): { negated: boolean; name: string; op: Op; value: string } | null {
+  const match = raw.startsWith('"') ? null : WORD_PATTERN.exec(raw);
+  if (!match) return null;
+  const [, negation, name, rawOp, rawValue] = match;
+  return {
+    negated: negation === "-",
+    name,
+    op: normalizeOp(rawOp),
+    value: unquote(rawValue),
+  };
+}
+
 function isComparison(op: Op): boolean {
   return op !== ":" && op !== "=";
 }
