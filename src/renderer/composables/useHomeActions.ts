@@ -2,7 +2,7 @@ import { computed, ref } from "vue";
 import { toast } from "vue-sonner";
 import { ipcErrorMessage } from "../lib/ipc-error";
 import { createLogger } from "../lib/logger";
-import { useAddExcludedExecutable } from "./useExcludedExecutables";
+import { useLaunchToast } from "./useLaunchToast";
 import { useOpenOriginalSite } from "./useGameDetail";
 import { useOpenFolder, usePlayGame } from "./useGames";
 import { useDeleteGames } from "./useDuplicates";
@@ -18,7 +18,7 @@ interface UseHomeActionsOptions {
 }
 
 export function useHomeActions({ searchState }: UseHomeActionsOptions) {
-  const addExcludedExecutable = useAddExcludedExecutable();
+  const showLaunchToast = useLaunchToast();
   const playGameMutation = usePlayGame();
   const openFolderMutation = useOpenFolder();
   const openOriginalSite = useOpenOriginalSite();
@@ -54,24 +54,7 @@ export function useHomeActions({ searchState }: UseHomeActionsOptions) {
     }
     try {
       const executablePath = await playGameMutation.mutateAsync(game.path);
-      const fileName = executablePath.split(/[/\\]/).pop() || executablePath;
-
-      toast.success(`${game.title} 실행했습니다.`, {
-        description: fileName,
-        action: {
-          label: "제외 목록에 추가",
-          onClick: async () => {
-            try {
-              await addExcludedExecutable.mutateAsync(fileName);
-              toast.success(
-                `"${fileName}"이(가) 실행 제외 목록에 추가되었습니다.`,
-              );
-            } catch {
-              toast.error("실행 제외 목록 추가에 실패했습니다.");
-            }
-          },
-        },
-      });
+      showLaunchToast({ executablePath, title: game.title });
     } catch (err) {
       log.error("게임 실행 실패:", err);
       toast.error(ipcErrorMessage(err) || "게임 실행에 실패했습니다.");
@@ -84,29 +67,14 @@ export function useHomeActions({ searchState }: UseHomeActionsOptions) {
   async function handlePlayGameWithCheat(game: GameItem): Promise<void> {
     if (
       cheatPlayMutation.isPending.value &&
-      cheatPlayMutation.variables.value === game.path
+      cheatPlayMutation.variables.value?.path === game.path
     ) {
       return;
     }
     try {
-      const { executablePath } = await cheatPlayMutation.mutateAsync(game.path);
-      const fileName = executablePath.split(/[/\\]/).pop() || executablePath;
-
-      toast.success(`치트 모드로 ${game.title} 실행했습니다.`, {
-        description: fileName,
-        action: {
-          label: "제외 목록에 추가",
-          onClick: async () => {
-            try {
-              await addExcludedExecutable.mutateAsync(fileName);
-              toast.success(
-                `"${fileName}"이(가) 실행 제외 목록에 추가되었습니다.`,
-              );
-            } catch {
-              toast.error("실행 제외 목록 추가에 실패했습니다.");
-            }
-          },
-        },
+      await cheatPlayMutation.mutateAsync({
+        path: game.path,
+        title: game.title,
       });
     } catch {
       // composable에서 에러 처리

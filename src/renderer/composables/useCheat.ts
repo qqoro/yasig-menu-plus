@@ -10,6 +10,7 @@ import { computed, type Ref } from "vue";
 import { toast } from "vue-sonner";
 import { ipcErrorMessage } from "../lib/ipc-error";
 import { queryKeys } from "../queryKeys";
+import { useLaunchToast } from "./useLaunchToast";
 
 interface RpgMakerDetection {
   isRpgMaker: boolean;
@@ -37,13 +38,20 @@ export function useDetectRpgMaker(gamePath: Ref<string>) {
  */
 export function usePlayGameWithCheat() {
   const queryClient = useQueryClient();
+  const showLaunchToast = useLaunchToast();
 
   return useMutation({
-    mutationFn: async (path: string): Promise<{ executablePath: string }> => {
+    mutationFn: async ({
+      path,
+    }: {
+      path: string;
+      title?: string;
+    }): Promise<{ executablePath: string }> => {
       return await window.api.invoke("playGameWithCheat", { path });
     },
-    onSuccess: () => {
+    onSuccess: ({ executablePath }, { title }) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
+      showLaunchToast({ executablePath, title, cheat: true });
     },
     onError: (error: Error) => {
       toast.error(ipcErrorMessage(error) || "치트 모드 실행에 실패했습니다.");

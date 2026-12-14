@@ -13,6 +13,17 @@ import { useIsNewCard } from "@/composables/useHelpRedDot";
 
 const isNewCard = useIsNewCard();
 
+const cheatShortcuts = [
+  { key: "C", description: "치트 창 열기·닫기" },
+  { key: "Ctrl+K", description: "기능 찾기" },
+  { key: "Ctrl+T", description: "텔레포트" },
+  { key: "M", description: "미니맵" },
+  { key: "W", description: "벽 통과 켜기·끄기" },
+  { key: "S", description: "메시지 스킵 (누르고 있기)" },
+  { key: "H", description: "대화 기록" },
+  { key: "Ctrl+S / Ctrl+Q", description: "빠른 저장 / 불러오기" },
+];
+
 const renameVariables = [
   "{externalId}",
   "{title}",
@@ -49,11 +60,6 @@ const renameVariables = [
           >
             NEW
           </span>
-          <span
-            class="bg-primary/15 text-primary rounded px-1 text-[10px] font-semibold"
-          >
-            Beta
-          </span>
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -79,9 +85,10 @@ const renameVariables = [
                 게임 실행 후
                 <kbd
                   class="bg-muted text-muted-foreground inline-flex items-center justify-center rounded border px-1.5 py-0.5 text-xs font-medium"
-                  >Ctrl+C</kbd
+                  >C</kbd
                 >
-                키로 치트 메뉴 열기
+                키로 치트 창 열기 (창이 안 보이면 마우스를 게임 화면 왼쪽 위로
+                가져가기)
               </li>
             </ul>
           </div>
@@ -89,26 +96,52 @@ const renameVariables = [
             <p class="font-medium">주요 기능</p>
             <ul class="mt-1 flex flex-col gap-1">
               <li>
-                <strong class="text-foreground">스피드 조작</strong>: 게임 속도
-                가속/감속
+                <strong class="text-foreground">일반 · 전투</strong>: 벽 통과,
+                골드·이동 속도, HP/MP/TP 수정, 전투 즉시 승리
               </li>
               <li>
-                <strong class="text-foreground">HP/MP/골드 수정</strong>: 원하는
-                값으로 직접 설정
+                <strong class="text-foreground">능력치 · 아이템</strong>: 레벨,
+                능력치, 스킬, 아이템·장비 개수 수정과 값 고정
               </li>
               <li>
-                <strong class="text-foreground">아이템/무기/방어구 추가</strong
-                >: 전체 목록에서 원하는 항목 추가
+                <strong class="text-foreground">변수 · 스위치</strong>: 이름으로
+                찾아 수정, 스냅샷으로 바뀐 값 비교
               </li>
               <li>
-                <strong class="text-foreground">세이브 슬롯 관리</strong>:
-                세이브 덮어쓰기 및 불러오기
+                <strong class="text-foreground">이동</strong>: 텔레포트, 위치
+                저장, 미니맵
+              </li>
+              <li>
+                <strong class="text-foreground">게임 속도 · 대화</strong>: x0.1
+                ~ x10 속도 조절, 메시지 스킵, 지난 대화 다시 보기
+              </li>
+              <li>
+                <strong class="text-foreground">번역</strong>: 번역기를 연결해
+                게임 화면이나 치트 창 번역
               </li>
             </ul>
           </div>
+          <div class="bg-muted/50 rounded-md p-3">
+            <p class="font-medium">기본 단축키</p>
+            <ul class="mt-1 grid grid-cols-2 gap-1">
+              <li
+                v-for="shortcut in cheatShortcuts"
+                :key="shortcut.key"
+                class="flex items-center gap-2"
+              >
+                <kbd
+                  class="bg-muted text-muted-foreground inline-flex items-center justify-center rounded border px-1.5 py-0.5 text-xs font-medium"
+                  >{{ shortcut.key }}</kbd
+                >
+                {{ shortcut.description }}
+              </li>
+            </ul>
+            <p class="mt-1">키는 치트 창의 단축키 설정에서 바꿀 수 있습니다.</p>
+          </div>
           <p>
-            치트 모드는 게임 데이터를 변경할 수 있습니다. 중요한 세이브 데이터가
-            있다면 백업 후 사용하는 것을 권장합니다.
+            치트는 게임을 켤 때 새 버전을 확인해 스스로 업데이트합니다(치트 창의
+            설정 → 업데이트에서 끌 수 있음). 치트 모드는 게임 데이터를 변경할 수
+            있으니 중요한 세이브 데이터는 백업 후 사용하는 것을 권장합니다.
           </p>
         </div>
       </CardContent>

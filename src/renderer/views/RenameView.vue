@@ -358,7 +358,7 @@ watch(
     <PageHeader title="파일명 관리" back="/settings">
       <template #meta>
         <span
-          class="rounded bg-blue-500/15 px-1.5 py-0.5 text-xs font-medium text-blue-500"
+          class="bg-primary/15 text-primary rounded px-1.5 py-0.5 text-xs font-medium"
         >
           Beta
         </span>

@@ -120,7 +120,7 @@ describe("치트 플러그인 v2 주입과 복원", () => {
             "utf8",
           ),
         ).version,
-      ).toBe("v2.1.1");
+      ).toBe("v2.3.0");
       await access(join(gameRoot, "cheat/cheat.js"));
       expect(await cheatInjector.restore(game)).toBe(true);
       expect(await readFile(main, "utf8")).toBe(originals[engine]);

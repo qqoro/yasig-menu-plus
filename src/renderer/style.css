@@ -209,6 +209,12 @@
   }
 }
 
+/* 토스트 폭이 고정이라 한국어가 단어 중간에서 끊긴다. 띄어쓰기 없는 긴 일본어 제목은 넘치지 않게 아무 데서나 자른다 */
+[data-sonner-toast] {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
 /* accent는 기본 테마에서 muted와 같은 색이라 코드 블록 위에서 선택 영역이 안 보인다 */
 ::selection {
   background: var(--primary);

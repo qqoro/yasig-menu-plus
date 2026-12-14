@@ -13,12 +13,12 @@ import {
   useDetectRpgMaker,
   usePlayGameWithCheat,
 } from "../composables/useCheat";
-import { useAddExcludedExecutable } from "../composables/useExcludedExecutables";
 import {
   useGameDetail,
   useOpenFolderMutation,
 } from "../composables/useGameDetail";
 import { usePlayGame } from "../composables/useGames";
+import { useLaunchToast } from "../composables/useLaunchToast";
 import { usePlayTime, usePlayTimeListener } from "../composables/usePlayTime";
 import { useRunningGames } from "../composables/useRunningGames";
 import { ipcErrorMessage } from "../lib/ipc-error";
@@ -76,7 +76,7 @@ const gamePathRef = computed(() => props.gamePath || "");
 // 쿼리
 const { data: gameDetail, isLoading } = useGameDetail(gamePathRef);
 const { data: playTimeData } = usePlayTime(gamePathRef);
-const addExcludedExecutable = useAddExcludedExecutable();
+const showLaunchToast = useLaunchToast();
 const runCollectorMutation = useRunCollector();
 const playGameMutation = usePlayGame();
 const openFolderMutation = useOpenFolderMutation();
@@ -140,26 +140,7 @@ async function handlePlay() {
 
   try {
     const executablePath = await playGameMutation.mutateAsync(props.gamePath);
-
-    // 실행 파일명만 추출
-    const fileName = executablePath.split(/[/\\]/).pop() || executablePath;
-
-    toast.success(`게임을 실행했습니다.`, {
-      description: fileName,
-      action: {
-        label: "제외 목록에 추가",
-        onClick: async () => {
-          try {
-            await addExcludedExecutable.mutateAsync(fileName);
-            toast.success(
-              `"${fileName}"이(가) 실행 제외 목록에 추가되었습니다.`,
-            );
-          } catch {
-            toast.error("실행 제외 목록 추가에 실패했습니다.");
-          }
-        },
-      },
-    });
+    showLaunchToast({ executablePath, title: game.value?.title });
 
     // 다이얼로그 닫기
     closeDialog();
@@ -174,7 +155,10 @@ async function handlePlayCheat() {
   if (!props.gamePath) return;
 
   try {
-    await cheatPlayMutation.mutateAsync(props.gamePath);
+    await cheatPlayMutation.mutateAsync({
+      path: props.gamePath,
+      title: game.value?.title,
+    });
     // 실행 후 다이얼로그 닫기 (handlePlay와 동일)
     closeDialog();
   } catch {
