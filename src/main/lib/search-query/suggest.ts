@@ -1,4 +1,10 @@
-import { FIELD_DEFS, type FieldDef } from "./fields.js";
+import {
+  FIELD_DEFS,
+  resolveField,
+  resolveFlag,
+  type FieldDef,
+} from "./fields.js";
+import type { FieldKind } from "./types.js";
 
 const HANGUL_BASE = 0xac00;
 const HANGUL_END = 0xd7a3;
@@ -129,14 +135,41 @@ export function koreanPartials(word: string): string[] {
 
 export function suggestFieldNames(input: string): string[] {
   const lower = input.toLowerCase();
-  const out: string[] = [];
+  const en: string[] = [];
+  const ko: string[] = [];
   for (const def of FIELD_DEFS) {
-    if (def.en.startsWith(lower)) out.push(`${def.en}:`);
+    if (def.en.startsWith(lower)) en.push(`${def.en}:`);
     if (input === "" || koreanPartials(def.ko).some((p) => input.endsWith(p))) {
-      out.push(`${def.ko}:`);
+      ko.push(`${def.ko}:`);
     }
   }
-  return out;
+  return [...en, ...ko];
+}
+
+// 비교 필드는 연산자·단위 문법을 짐작하기 어려워 예시까지 보여준다
+const COMPARISON_KINDS = new Set<FieldKind>([
+  "count",
+  "rating",
+  "duration",
+  "size",
+  "date",
+]);
+
+/** 자동완성 항목 오른쪽에 붙일 설명. DB에서 온 값은 설명이 없다 */
+export function describeSuggestion(
+  prefix: string | null,
+  suggestion: string,
+): string | undefined {
+  if (prefix) {
+    const field = resolveField(prefix);
+    return field ? resolveFlag(field, suggestion)?.label : undefined;
+  }
+  if (!suggestion.endsWith(":")) return undefined;
+  const field = resolveField(suggestion.slice(0, -1));
+  if (!field) return undefined;
+  return COMPARISON_KINDS.has(field.kind)
+    ? `${field.label} · ${field.example}`
+    : field.label;
 }
 
 export function suggestFlagValues(field: FieldDef, input: string): string[] {

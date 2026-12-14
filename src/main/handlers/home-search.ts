@@ -403,6 +403,14 @@ export async function getRandomGameHandler(
   return { game: plainGames[0] };
 }
 
+// 앞부분 일치를 먼저 올려야 20개 제한에 정확히 맞는 값이 잘리지 않는다. raw SQL이라 컬럼은 snake_case
+function prefixFirstOrder(column: string, query: string): [string, string[]] {
+  return [
+    `CASE WHEN ${column} LIKE ? THEN 0 ELSE 1 END, ${column} ASC`,
+    [`${query}%`],
+  ];
+}
+
 /**
  * 자동완성 제안 핸들러
  * 두 단계 자동완성:
@@ -432,7 +440,7 @@ export async function getAutocompleteSuggestionsHandler(
         // 태그 자동완성
         const tags = await db("tags")
           .where("name", "LIKE", `%${query}%`)
-          .orderBy("name", "asc")
+          .orderByRaw(...prefixFirstOrder("name", query))
           .limit(20)
           .select("name");
         suggestions = tags.map((t) => t.name);
@@ -442,7 +450,7 @@ export async function getAutocompleteSuggestionsHandler(
         // 서클 자동완성
         const circles = await db("makers")
           .where("name", "LIKE", `%${query}%`)
-          .orderBy("name", "asc")
+          .orderByRaw(...prefixFirstOrder("name", query))
           .limit(20)
           .select("name");
         suggestions = circles.map((c) => c.name);
@@ -452,7 +460,7 @@ export async function getAutocompleteSuggestionsHandler(
         // 카테고리 자동완성
         const categories = await db("categories")
           .where("name", "LIKE", `%${query}%`)
-          .orderBy("name", "asc")
+          .orderByRaw(...prefixFirstOrder("name", query))
           .limit(20)
           .select("name");
         suggestions = categories.map((c) => c.name);
@@ -483,7 +491,7 @@ export async function getAutocompleteSuggestionsHandler(
           .whereNotNull("externalId")
           .where("externalId", "!=", "")
           .where("externalId", "LIKE", `%${query}%`)
-          .orderBy("externalId", "asc")
+          .orderByRaw(...prefixFirstOrder("external_id", query))
           .limit(20)
           .select("externalId");
         suggestions = [

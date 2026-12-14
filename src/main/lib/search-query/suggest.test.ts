@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { resolveField } from "./fields.js";
+import { FIELD_DEFS, resolveField } from "./fields.js";
 import {
+  describeSuggestion,
   jamoOf,
   koreanPartials,
   suggestFieldNames,
@@ -47,10 +48,11 @@ describe("jamoOf", () => {
 });
 
 describe("suggestFieldNames", () => {
-  it("빈 입력은 모든 필드를 영문, 한글 순으로 반환", () => {
+  it("빈 입력은 영문 필드를 모두 보여준 뒤 한글 필드를 보여줌", () => {
     const r = suggestFieldNames("");
     expect(r).toHaveLength(34);
-    expect(r.slice(0, 4)).toEqual(["tag:", "태그:", "circle:", "서클:"]);
+    expect(r.slice(0, 17)).toEqual(FIELD_DEFS.map((d) => `${d.en}:`));
+    expect(r.slice(17)).toEqual(FIELD_DEFS.map((d) => `${d.ko}:`));
   });
 
   it("영문 startsWith", () => {
@@ -97,5 +99,33 @@ describe("suggestFlagValues", () => {
 
   it("flags 없는 필드는 빈 배열", () => {
     expect(suggestFlagValues(resolveField("tag")!, "")).toEqual([]);
+  });
+});
+
+describe("describeSuggestion", () => {
+  it("값을 고르는 필드는 라벨만", () => {
+    expect(describeSuggestion(null, "tag:")).toBe("태그");
+    expect(describeSuggestion(null, "is:")).toBe("작품 상태");
+    expect(describeSuggestion(null, "아이디:")).toBe("외부 작품 ID");
+  });
+
+  it("비교하는 필드는 라벨과 예시", () => {
+    expect(describeSuggestion(null, "download:")).toBe(
+      "다운로드 수 · download>10k",
+    );
+    expect(describeSuggestion(null, "발매일:")).toBe(
+      "발매일 · release>2023-06",
+    );
+  });
+
+  it("상태 값은 플래그 라벨", () => {
+    expect(describeSuggestion("is", "fav")).toBe("즐겨찾기한 작품");
+    expect(describeSuggestion("상태", "즐겨찾기")).toBe("즐겨찾기한 작품");
+    expect(describeSuggestion("has", "thumb")).toBe("썸네일이 있는 작품");
+  });
+
+  it("DB에서 온 값은 설명 없음", () => {
+    expect(describeSuggestion("tag", "RPG")).toBeUndefined();
+    expect(describeSuggestion("provider", "dlsite")).toBeUndefined();
   });
 });

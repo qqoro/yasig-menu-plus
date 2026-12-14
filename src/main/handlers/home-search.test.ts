@@ -280,6 +280,49 @@ describe("getAutocompleteSuggestionsHandler", () => {
 
       expect(result.suggestions).toContain("판타지");
     });
+
+    it("앞부분이 일치하는 태그를 중간 일치보다 먼저 반환해야 한다", async () => {
+      await seedGame(db, {
+        path: "/games/game1",
+        title: "Game 1",
+        source: "/library/path",
+      });
+      await seedGameTag(db, "/games/game1", "ARPG");
+      await seedGameTag(db, "/games/game1", "SRPG");
+      await seedGameTag(db, "/games/game1", "RPG");
+      await seedGameTag(db, "/games/game1", "rpg maker");
+
+      const result = await getAutocompleteSuggestionsHandler({} as any, {
+        prefix: "tag",
+        query: "rp",
+      });
+
+      expect(result.suggestions).toEqual(["RPG", "rpg maker", "ARPG", "SRPG"]);
+    });
+
+    it("중간 일치가 많아도 앞부분 일치는 20개 제한에 잘리지 않아야 한다", async () => {
+      await seedGame(db, {
+        path: "/games/game1",
+        title: "Game 1",
+        source: "/library/path",
+      });
+      for (let i = 0; i < 25; i++) {
+        await seedGameTag(
+          db,
+          "/games/game1",
+          `A${String(i).padStart(2, "0")}RPG`,
+        );
+      }
+      await seedGameTag(db, "/games/game1", "RPG");
+
+      const result = await getAutocompleteSuggestionsHandler({} as any, {
+        prefix: "tag",
+        query: "RPG",
+      });
+
+      expect(result.suggestions).toHaveLength(20);
+      expect(result.suggestions[0]).toBe("RPG");
+    });
   });
 
   describe("prefix: circle — 서클 자동완성", () => {
@@ -300,6 +343,23 @@ describe("getAutocompleteSuggestionsHandler", () => {
       expect(result.suggestions).toContain("Studio Alpha");
       expect(result.suggestions).not.toContain("Studio Beta");
     });
+
+    it("앞부분이 일치하는 제작사를 먼저 반환해야 한다", async () => {
+      await seedGame(db, {
+        path: "/games/game1",
+        title: "Game 1",
+        source: "/library/path",
+      });
+      await seedGameMaker(db, "/games/game1", "Big Studio");
+      await seedGameMaker(db, "/games/game1", "Studio Alpha");
+
+      const result = await getAutocompleteSuggestionsHandler({} as any, {
+        prefix: "circle",
+        query: "studio",
+      });
+
+      expect(result.suggestions).toEqual(["Studio Alpha", "Big Studio"]);
+    });
   });
 
   describe("prefix: category — 카테고리 자동완성", () => {
@@ -319,6 +379,23 @@ describe("getAutocompleteSuggestionsHandler", () => {
 
       expect(result.suggestions).toContain("RPG");
       expect(result.suggestions).not.toContain("Adventure");
+    });
+
+    it("앞부분이 일치하는 카테고리를 먼저 반환해야 한다", async () => {
+      await seedGame(db, {
+        path: "/games/game1",
+        title: "Game 1",
+        source: "/library/path",
+      });
+      await seedGameCategory(db, "/games/game1", "Action RPG");
+      await seedGameCategory(db, "/games/game1", "RPG");
+
+      const result = await getAutocompleteSuggestionsHandler({} as any, {
+        prefix: "category",
+        query: "RPG",
+      });
+
+      expect(result.suggestions).toEqual(["RPG", "Action RPG"]);
     });
   });
 
@@ -434,6 +511,30 @@ describe("getAutocompleteSuggestionsHandler", () => {
 
       // 중복 제거되어 1개만 반환
       expect(result.suggestions).toEqual(["RJ123456"]);
+    });
+
+    it("앞부분이 일치하는 externalId를 먼저 반환해야 한다", async () => {
+      await seedGame(db, {
+        path: "/games/game1",
+        title: "Game 1",
+        source: "/library/path",
+        externalId: "0123456",
+        provider: "steam",
+      });
+      await seedGame(db, {
+        path: "/games/game2",
+        title: "Game 2",
+        source: "/library/path",
+        externalId: "123456",
+        provider: "steam",
+      });
+
+      const result = await getAutocompleteSuggestionsHandler({} as any, {
+        prefix: "id",
+        query: "123",
+      });
+
+      expect(result.suggestions).toEqual(["123456", "0123456"]);
     });
   });
 

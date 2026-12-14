@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import { removeWord, resolveField, searchChips } from "@main/lib/search-query";
+import {
+  describeSuggestion,
+  removeWord,
+  resolveField,
+  searchChips,
+} from "@main/lib/search-query";
 import { Search, TriangleAlert, X } from "lucide-vue-next";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useAutocomplete } from "../composables/useAutocomplete";
@@ -38,6 +43,10 @@ const {
 } = useAutocomplete();
 
 const chips = computed(() => searchChips(props.modelValue));
+
+const descriptions = computed(() =>
+  suggestions.value.map((s) => describeSuggestion(currentPrefix.value, s)),
+);
 
 function removeChip(raw: string): void {
   updateInput(removeWord(props.modelValue, raw));
@@ -239,16 +248,23 @@ defineExpose({
       <div
         v-for="(suggestion, index) in suggestions"
         :key="index"
-        class="hover:bg-accent hover:text-accent-foreground cursor-pointer px-3 py-2 text-sm transition-colors"
+        class="hover:bg-accent hover:text-accent-foreground flex cursor-pointer items-center justify-between gap-4 px-3 py-2 text-sm transition-colors"
         :class="{ 'bg-accent text-accent-foreground': index === selectedIndex }"
         @mousedown.prevent="selectItem(suggestion)"
       >
-        <template v-if="currentPrefix"
-          >{{ currentPrefix }}:<span class="font-medium">{{
-            suggestion
-          }}</span></template
+        <span class="truncate">
+          <template v-if="currentPrefix"
+            >{{ currentPrefix }}:<span class="font-medium">{{
+              suggestion
+            }}</span></template
+          >
+          <template v-else>{{ suggestion }}</template>
+        </span>
+        <span
+          v-if="descriptions[index]"
+          class="text-muted-foreground shrink-0 text-xs"
+          >{{ descriptions[index] }}</span
         >
-        <template v-else>{{ suggestion }}</template>
       </div>
     </div>
 
