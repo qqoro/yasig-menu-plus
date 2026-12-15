@@ -336,16 +336,17 @@ async function getProviderDistribution(): Promise<
 async function getYearDistribution(): Promise<
   DashboardStats["yearDistribution"]
 > {
+  // 발매일은 로컬 자정 epoch ms라 UTC로 보면 1월 1일 발매작이 전년도로 묶인다
+  const yearExpr =
+    "strftime('%Y', publish_date / 1000, 'unixepoch', 'localtime')";
   const rows = await db("games")
     .where("isHidden", false)
     .whereNotNull("publishDate")
     .select(
-      db.raw(
-        "CAST(strftime('%Y', publish_date / 1000, 'unixepoch') AS INTEGER) as year",
-      ),
+      db.raw(`CAST(${yearExpr} AS INTEGER) as year`),
       db.raw("COUNT(*) as count"),
     )
-    .groupByRaw("strftime('%Y', publish_date / 1000, 'unixepoch')")
+    .groupByRaw(yearExpr)
     .orderBy("year", "desc");
 
   return rows as any[];

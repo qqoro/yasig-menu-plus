@@ -10,6 +10,7 @@ import type { Knex } from "knex";
 import { db } from "../db/db-manager.js";
 import type { SqliteBoolean } from "../db/db.js";
 import type { GameItem } from "../events.js";
+import { parseDbDate, type DbDateValue } from "../lib/date.js";
 import type { TitleDisplayMode } from "../store.js";
 import { DEFAULT_TITLE_DISPLAY_PRIORITY } from "../store.js";
 import { toAbsolutePath } from "../utils/image-path.js";
@@ -106,7 +107,7 @@ export function buildGameItems(
     executablePath: string | null;
     isCompressFile: SqliteBoolean;
     hasExecutable?: number | boolean;
-    publishDate: Date | null;
+    publishDate: DbDateValue;
     translatedTitle: string | null;
     translationSource: string | null;
     rating: number | null;
@@ -120,9 +121,10 @@ export function buildGameItems(
     isClear?: SqliteBoolean;
     provider?: string | null;
     externalId?: string | null;
-    lastPlayedAt?: Date | null;
-    createdAt?: Date | null;
-    updatedAt?: Date | null;
+    // DB 원본 값: epoch ms 정수 또는 'YYYY-MM-DD HH:MM:SS'(UTC) 문자열
+    lastPlayedAt?: DbDateValue;
+    createdAt?: DbDateValue;
+    updatedAt?: DbDateValue;
     pathMatched?: SqliteBoolean;
   }>,
   relations: {
@@ -141,7 +143,7 @@ export function buildGameItems(
     isCompressFile: Boolean(g.isCompressFile),
     hasExecutable:
       g.hasExecutable !== undefined ? Boolean(g.hasExecutable) : true,
-    publishDate: g.publishDate ? new Date(g.publishDate) : null,
+    publishDate: parseDbDate(g.publishDate),
     translatedTitle: g.translatedTitle || null,
     translationSource: g.translationSource || null,
     rating: g.rating,
@@ -155,9 +157,9 @@ export function buildGameItems(
     isClear: g.isClear !== undefined ? Boolean(g.isClear) : undefined,
     provider: g.provider || null,
     externalId: g.externalId || null,
-    lastPlayedAt: g.lastPlayedAt ? new Date(g.lastPlayedAt) : null,
-    createdAt: g.createdAt ? new Date(g.createdAt) : null,
-    updatedAt: g.updatedAt ? new Date(g.updatedAt) : null,
+    lastPlayedAt: parseDbDate(g.lastPlayedAt),
+    createdAt: parseDbDate(g.createdAt),
+    updatedAt: parseDbDate(g.updatedAt),
     pathMatched:
       g.pathMatched !== undefined && g.pathMatched !== null
         ? Boolean(g.pathMatched)

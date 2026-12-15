@@ -119,9 +119,10 @@ describe("updateGameTool", () => {
       path: "/games/a",
       publishDate: "2024-03-01",
     });
-    expect(result.game.publishDate).toBe("2024-03-01T00:00:00.000Z");
+    expect(result.game.publishDate).toBe("2024-03-01");
     const detail = await getGameDetail("/games/a");
-    expect(detail?.publishDate?.toISOString()).toBe("2024-03-01T00:00:00.000Z");
+    // 수집기와 같은 로컬 자정으로 저장
+    expect(detail?.publishDate?.getTime()).toBe(new Date(2024, 2, 1).getTime());
   });
 
   it("비 ISO 발매일은 저장 없이 거부해야 한다", async () => {

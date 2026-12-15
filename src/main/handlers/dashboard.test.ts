@@ -901,6 +901,27 @@ describe("getDashboardStatsHandler", () => {
       expect(y2024!.count).toBe(1);
     });
 
+    it("연도 경계는 로컬 시간대 기준이어야 한다", async () => {
+      // 로컬 1/1 00:00과 12/31 23:59 — UTC로 묶으면 어느 쪽 시간대든 하나는 다른 해로 넘어간다
+      await seedGame(db, {
+        path: "/g1",
+        fingerprint: "fp1",
+        publishDate: new Date(2024, 0, 1, 0, 0).getTime(),
+      });
+      await seedGame(db, {
+        path: "/g2",
+        fingerprint: "fp2",
+        publishDate: new Date(2023, 11, 31, 23, 59).getTime(),
+      });
+
+      const result = await getDashboardStatsHandler(fakeEvent);
+
+      expect(result.stats.yearDistribution).toEqual([
+        { year: 2024, count: 1 },
+        { year: 2023, count: 1 },
+      ]);
+    });
+
     it("publishDate가 null인 게임은 제외해야 한다", async () => {
       await seedGame(db, {
         path: "/g1",

@@ -11,7 +11,8 @@ const baseGame: GameItem = {
   executablePath: null,
   isCompressFile: false,
   hasExecutable: true,
-  publishDate: new Date("2024-03-01T00:00:00.000Z"),
+  // 수집기처럼 로컬 자정으로 저장된 발매일
+  publishDate: new Date(2024, 2, 1),
   isFavorite: true,
   isHidden: false,
   isClear: false,
@@ -26,14 +27,14 @@ const baseGame: GameItem = {
 };
 
 describe("toGameSummary", () => {
-  it("AI용 필드만 추리고 날짜는 ISO 문자열, 썸네일은 boolean이어야 한다", () => {
+  it("AI용 필드만 추리고 발매일은 로컬 YYYY-MM-DD, 썸네일은 boolean이어야 한다", () => {
     const summary = toGameSummary(baseGame);
     expect(summary).toEqual({
       path: "C:\\games\\a",
       title: "A",
       originalTitle: "a",
       translatedTitle: null,
-      publishDate: "2024-03-01T00:00:00.000Z",
+      publishDate: "2024-03-01",
       provider: "dlsite",
       externalId: "RJ123456",
       makers: ["circle"],
@@ -94,10 +95,20 @@ describe("toGameDetailSummary", () => {
 });
 
 describe("parseIsoDate", () => {
-  it("YYYY-MM-DD를 Date로 바꿔야 한다", () => {
-    expect(parseIsoDate("2024-03-01").toISOString()).toBe(
-      "2024-03-01T00:00:00.000Z",
+  it("YYYY-MM-DD는 로컬 자정으로 바꿔야 한다", () => {
+    expect(parseIsoDate("2024-03-01").getTime()).toBe(
+      new Date(2024, 2, 1).getTime(),
     );
+  });
+
+  it("응답의 발매일을 그대로 되돌려도 같은 날짜가 유지돼야 한다", () => {
+    for (const day of ["2024-01-01", "2023-06-01", "2024-12-31"]) {
+      const roundTrip = toGameSummary({
+        ...baseGame,
+        publishDate: parseIsoDate(day),
+      });
+      expect(roundTrip.publishDate).toBe(day);
+    }
   });
 
   it("날짜+시각 ISO 문자열을 받아야 한다", () => {

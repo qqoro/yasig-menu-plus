@@ -6,13 +6,14 @@
  */
 
 import type { GameDetailItem, GameItem } from "../events.js";
+import { formatLocalDate } from "../lib/date.js";
 
 export interface GameSummary {
   path: string;
   title: string;
   originalTitle: string;
   translatedTitle: string | null;
-  publishDate: string | null;
+  publishDate: string | null; // 로컬 기준 YYYY-MM-DD
   provider: string | null;
   externalId: string | null;
   makers: string[];
@@ -49,13 +50,19 @@ function toIso(value: Date | null | undefined): string | null {
   return new Date(value).toISOString();
 }
 
+// 발매일은 로컬 자정으로 저장되므로 UTC로 바꾸면 동쪽 시간대에서 하루 앞당겨진다
+function toLocalDay(value: Date | null | undefined): string | null {
+  if (!value) return null;
+  return formatLocalDate(new Date(value));
+}
+
 export function toGameSummary(game: GameItem): GameSummary {
   return {
     path: game.path,
     title: game.title,
     originalTitle: game.originalTitle,
     translatedTitle: game.translatedTitle ?? null,
-    publishDate: toIso(game.publishDate),
+    publishDate: toLocalDay(game.publishDate),
     provider: game.provider ?? null,
     externalId: game.externalId ?? null,
     makers: game.makers,
@@ -95,8 +102,8 @@ const ISO_DATE_PATTERN =
 /**
  * ISO 8601 문자열을 Date로 변환
  *
- * updateGameMetadata는 받은 값을 그대로 저장하고, getGameDetail의 날짜 변환은
- * Date/숫자만 처리하므로 문자열을 그대로 넘기면 상세 조회에서 null이 된다.
+ * updateGameMetadata는 받은 값을 그대로 저장하므로, 수집기와 같은 epoch ms로
+ * 저장되도록 Date로 바꿔 넘긴다.
  * @throws {Error} 형식이 틀리거나 존재하지 않는 날짜
  */
 export function parseIsoDate(value: string): Date {
@@ -104,13 +111,15 @@ export function parseIsoDate(value: string): Date {
   if (!ISO_DATE_PATTERN.test(value)) {
     throw new Error(message);
   }
-  const date = new Date(value);
+  const [datePart, timePart] = value.split("T");
+  const [year, month, day] = datePart.split("-").map(Number);
+  // 날짜만 오면 수집기와 같은 로컬 자정으로 저장해야 응답(로컬 YYYY-MM-DD)과 왕복이 맞는다
+  const date =
+    timePart === undefined ? new Date(year, month - 1, day) : new Date(value);
   if (Number.isNaN(date.getTime())) {
     throw new Error(message);
   }
   // "2024-13-45", "2024-02-30T10:00:00Z"처럼 Date가 관대하게 받아들이는 값을 걸러낸다
-  const [datePart] = value.split("T");
-  const [year, month, day] = datePart.split("-").map(Number);
   const check = new Date(Date.UTC(year, month - 1, day));
   if (
     check.getUTCFullYear() !== year ||

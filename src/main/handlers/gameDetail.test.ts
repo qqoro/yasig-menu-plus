@@ -256,6 +256,24 @@ describe("getGameDetail — 존재하지 않는 게임", () => {
 });
 
 // ============================================
+// 날짜 필드 — DEFAULT CURRENT_TIMESTAMP 문자열(UTC)과 epoch ms 혼재
+// ============================================
+describe("getGameDetail — 날짜 필드", () => {
+  it("UTC 문자열 createdAt을 같은 순간의 Date로 돌려줘야 한다", async () => {
+    await seedGame(db, {
+      path: "/games/dated",
+      createdAt: "2024-06-01 15:30:00",
+      updatedAt: Date.UTC(2024, 5, 2, 3, 0),
+    });
+
+    const result = await getGameDetail("/games/dated");
+
+    expect(result!.createdAt?.toISOString()).toBe("2024-06-01T15:30:00.000Z");
+    expect(result!.updatedAt?.toISOString()).toBe("2024-06-02T03:00:00.000Z");
+  });
+});
+
+// ============================================
 // thumbnail → toAbsolutePath 변환 확인
 // ============================================
 describe("getGameDetail — thumbnail 경로 변환", () => {

@@ -7,6 +7,7 @@ import { getCollectorUrl } from "../collectors/registry.js";
 import { db } from "../db/db-manager.js";
 import type { GameDetailItem } from "../events.js";
 import { IpcRendererSend } from "../events.js";
+import { parseDbDate } from "../lib/date.js";
 import { toAbsolutePath } from "../utils/image-path.js";
 import { leftJoinUserGameData } from "./home-utils.js";
 import { createLogger } from "../utils/logger.js";
@@ -77,14 +78,6 @@ export async function getGameDetail(
     .select("tags.name")
     .pluck("name")) as string[];
 
-  // 날짜 필드 변환 (숫자 타임스탬프 또는 Date 객체 처리)
-  const toDate = (value: unknown): Date | null => {
-    if (!value) return null;
-    if (value instanceof Date) return value;
-    if (typeof value === "number") return new Date(value);
-    return null;
-  };
-
   // GameDetailItem 타입으로 변환
   return {
     path: game.path,
@@ -98,7 +91,7 @@ export async function getGameDetail(
     isCompressFile: Boolean(game.isCompressFile),
     hasExecutable:
       game.hasExecutable !== undefined ? Boolean(game.hasExecutable) : true,
-    publishDate: toDate(game.publishDate),
+    publishDate: parseDbDate(game.publishDate),
     externalRating: game.externalRating ?? null,
     externalReviewCount: game.externalReviewCount ?? null,
     downloadCount: game.downloadCount ?? null,
@@ -109,9 +102,9 @@ export async function getGameDetail(
     provider: game.provider,
     externalId: game.externalId,
     siteUrl: getCollectorUrl(game.provider, game.externalId),
-    lastPlayedAt: toDate(game.lastPlayedAt),
-    createdAt: toDate(game.createdAt),
-    updatedAt: toDate(game.updatedAt),
+    lastPlayedAt: parseDbDate(game.lastPlayedAt),
+    createdAt: parseDbDate(game.createdAt),
+    updatedAt: parseDbDate(game.updatedAt),
     rating: game.rating,
     totalPlayTime: game.totalPlayTime,
     makers,
