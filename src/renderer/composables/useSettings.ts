@@ -4,6 +4,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
+import { ipcErrorMessage } from "../lib/ipc-error";
 import { queryKeys } from "../queryKeys";
 
 /**
@@ -26,7 +27,12 @@ export function useAddLibraryPath() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (path: string) => {
-      return await window.api.invoke("addLibraryPath", { path });
+      try {
+        return await window.api.invoke("addLibraryPath", { path });
+      } catch (error) {
+        // 겹치는 경로·상대 경로 거부 사유를 토스트에 그대로 보여 주기 위해
+        throw new Error(ipcErrorMessage(error));
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.libraryPaths.all });

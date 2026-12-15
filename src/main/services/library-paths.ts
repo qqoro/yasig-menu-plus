@@ -6,8 +6,9 @@
  * DB 에러는 그대로 던진다 — 빈 목록으로 대체하면 라이브러리가 사라진 것처럼 보이기 때문.
  */
 
+import type { Knex } from "knex";
 import { db } from "../db/db-manager.js";
-import { normalizePath } from "../lib/normalize-path.js";
+import { resolvePathLexically } from "../lib/normalize-path.js";
 
 /**
  * 라이브러리 스캔 정보
@@ -82,8 +83,11 @@ export async function addLibraryPath(normalizedPath: string): Promise<void> {
 /**
  * 경로 삭제 — 비활성·오프라인·스캔 기록도 행과 함께 사라진다
  */
-export async function removeLibraryPath(normalizedPath: string): Promise<void> {
-  await db(TABLE).where({ path: normalizedPath }).delete();
+export async function removeLibraryPath(
+  normalizedPath: string,
+  trx: Knex = db,
+): Promise<void> {
+  await trx(TABLE).where({ path: normalizedPath }).delete();
 }
 
 /**
@@ -94,7 +98,7 @@ async function toggleFlag(
   inputPath: string,
   column: "disabled" | "offline",
 ): Promise<boolean> {
-  const normalized = normalizePath(inputPath);
+  const normalized = resolvePathLexically(inputPath);
   // raw SQL이라 snake_case 테이블명 그대로 사용
   const rows: Pick<LibraryPathDbRow, "disabled" | "offline">[] = await db.raw(
     `UPDATE library_paths SET ${column} = 1 - ${column} WHERE path = ? RETURNING ${column}`,
@@ -137,7 +141,7 @@ export async function getLibraryScanHistory(
   inputPath: string,
 ): Promise<LibraryScanInfo | undefined> {
   const row: LibraryPathDbRow | undefined = await db(TABLE)
-    .where({ path: normalizePath(inputPath) })
+    .where({ path: resolvePathLexically(inputPath) })
     .first();
   if (!row || row.lastScannedAt === null) return undefined;
   return {
@@ -171,7 +175,7 @@ export async function updateLibraryScanHistory(
   gameCount: number,
 ): Promise<void> {
   await db(TABLE)
-    .where({ path: normalizePath(inputPath) })
+    .where({ path: resolvePathLexically(inputPath) })
     .update({
       lastScannedAt: new Date().toISOString(),
       lastGameCount: gameCount,

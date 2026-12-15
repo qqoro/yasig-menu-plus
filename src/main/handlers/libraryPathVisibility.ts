@@ -1,5 +1,5 @@
 import type { IpcMainInvokeEvent } from "electron";
-import { normalizePath } from "../lib/normalize-path.js";
+import { resolvePathLexically } from "../lib/normalize-path.js";
 import {
   getDisabledLibraryPaths,
   setAllLibraryPathsDisabled,
@@ -24,7 +24,7 @@ export async function toggleLibraryPathVisibilityHandler(
   _event: IpcMainInvokeEvent,
   { path }: { path: string },
 ): Promise<{ path: string; isDisabled: boolean }> {
-  const normalizedPath = normalizePath(path);
+  const normalizedPath = resolvePathLexically(path);
   const isDisabled = await toggleLibraryPathDisabled(normalizedPath);
   return { path: normalizedPath, isDisabled };
 }

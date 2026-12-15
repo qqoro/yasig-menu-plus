@@ -44,11 +44,14 @@ vi.mock("../../utils/validator.js", () => ({
   validateDirectoryPath: vi.fn(),
   validateSearchQuery: vi.fn(),
   validateUrl: vi.fn(),
+  ValidationError: class ValidationError extends Error {},
 }));
 
-// normalizePath를 identity로 모킹 (경로를 그대로 반환)
+// 경로 정규화를 identity로 모킹 (경로를 그대로 반환)
 vi.mock("../../lib/normalize-path.js", () => ({
   normalizePath: (p: string) => p,
+  resolvePathLexically: (p: string) => p,
+  normalizePathAsync: async (p: string) => p,
 }));
 
 // store 모킹 — 라이브러리 경로/스캔 기록 관련 함수
@@ -122,6 +125,7 @@ const store = {
   }),
   ...(_libraryPaths as unknown as {
     getLibraryPaths: ReturnType<typeof vi.fn>;
+    addLibraryPath: ReturnType<typeof vi.fn>;
     removeLibraryPath: ReturnType<typeof vi.fn>;
   }),
 };
@@ -129,6 +133,7 @@ const store = {
 import {
   getLibraryPathsHandler,
   getLastRefreshedHandler,
+  registerLibraryPath,
   setLastRefreshedHandler,
   removeLibraryPathHandler,
 } from "../home-library.js";
@@ -272,7 +277,10 @@ describe("removeLibraryPathHandler", () => {
       path: libraryPath,
     });
 
-    expect(store.removeLibraryPath).toHaveBeenCalledWith(libraryPath);
+    expect(store.removeLibraryPath).toHaveBeenCalledWith(
+      libraryPath,
+      expect.anything(),
+    );
   });
 
   it("스캔 기록은 경로 행과 함께 삭제되므로 경로 삭제가 한 번 호출되어야 한다", async () => {
@@ -284,7 +292,73 @@ describe("removeLibraryPathHandler", () => {
 
     // 스캔 기록 동반 삭제 자체는 services/library-paths.test.ts에서 검증
     expect(store.removeLibraryPath).toHaveBeenCalledOnce();
-    expect(store.removeLibraryPath).toHaveBeenCalledWith(libraryPath);
+    expect(store.removeLibraryPath).toHaveBeenCalledWith(
+      libraryPath,
+      expect.anything(),
+    );
+  });
+
+  it("폴더 대소문자가 저장된 source와 달라도 그 아래 게임을 함께 삭제", async () => {
+    await seedGame(db, {
+      path: "/library/games/game-a",
+      source: "/library/games",
+    });
+
+    const result = await removeLibraryPathHandler({} as any, {
+      path: "/Library/Games",
+    });
+
+    expect(result.deletedGameCount).toBe(1);
+    expect(await db("games")).toHaveLength(0);
+  });
+
+  it("경로 행 삭제가 실패하면 게임 삭제도 되돌림", async () => {
+    await seedGame(db, {
+      path: "/library/games/game-a",
+      source: "/library/games",
+      thumbnail: "thumb-a.jpg",
+    });
+    store.removeLibraryPath.mockRejectedValueOnce(new Error("db locked"));
+    const { deleteImage } = await import("../../utils/downloader.js");
+
+    await expect(
+      removeLibraryPathHandler({} as any, { path: "/library/games" }),
+    ).rejects.toThrow("db locked");
+
+    expect(await db("games")).toHaveLength(1);
+    expect(deleteImage).not.toHaveBeenCalled();
+  });
+});
+
+// ============================================
+// registerLibraryPath
+// ============================================
+describe("registerLibraryPath", () => {
+  it("등록된 라이브러리 안의 폴더는 거부", async () => {
+    await expect(registerLibraryPath("/library/a/sub")).rejects.toThrow(
+      "이미 등록된 라이브러리 안의 폴더입니다: /library/a",
+    );
+    expect(store.addLibraryPath).not.toHaveBeenCalled();
+  });
+
+  it("등록된 라이브러리를 포함하는 폴더는 거부", async () => {
+    await expect(registerLibraryPath("/library")).rejects.toThrow(
+      "이미 등록된 라이브러리를 포함하는 폴더입니다",
+    );
+  });
+
+  it("이름이 비슷할 뿐 겹치지 않는 폴더는 등록", async () => {
+    await expect(registerLibraryPath("/library/ab")).resolves.toEqual({
+      path: "/library/ab",
+    });
+    expect(store.addLibraryPath).toHaveBeenCalledWith("/library/ab");
+  });
+
+  it("상대 경로는 거부", async () => {
+    await expect(registerLibraryPath("Games")).rejects.toThrow(
+      "전체 경로를 입력하세요",
+    );
+    expect(store.addLibraryPath).not.toHaveBeenCalled();
   });
 });
 

@@ -15,9 +15,10 @@ vi.mock("electron", () => ({
   ipcMain: { handle: vi.fn(), on: vi.fn() },
 }));
 
-// normalizePath를 identity 함수로 모킹 (경로: test → libraryPathVisibility → lib)
+// 경로 정규화를 identity 함수로 모킹 (경로: test → libraryPathVisibility → lib)
 vi.mock("../../lib/normalize-path.js", () => ({
   normalizePath: (p: string) => p,
+  resolvePathLexically: (p: string) => p,
 }));
 
 // 라이브러리 경로 모듈 모킹 — 인라인 팩토리로 호이스팅 문제 해결
@@ -69,13 +70,13 @@ describe("getDisabledLibraryPathsHandler", () => {
 // toggleLibraryPathVisibilityHandler
 // ============================================
 describe("toggleLibraryPathVisibilityHandler", () => {
-  it("경로를 normalizePath로 정규화하여 store에 전달해야 한다", async () => {
+  it("경로를 정규화하여 store에 전달해야 한다", async () => {
     const inputPath = "/games/test-path";
     vi.mocked(libraryPaths.toggleLibraryPathDisabled).mockResolvedValue(true);
 
     await toggleLibraryPathVisibilityHandler({} as any, { path: inputPath });
 
-    // normalizePath가 identity 모킹이므로 원본 경로 그대로 전달됨
+    // 정규화가 identity 모킹이므로 원본 경로 그대로 전달됨
     expect(libraryPaths.toggleLibraryPathDisabled).toHaveBeenCalledWith(
       inputPath,
     );
@@ -99,7 +100,7 @@ describe("toggleLibraryPathVisibilityHandler", () => {
       path: inputPath,
     });
 
-    // normalizePath가 identity 모킹이므로 입력 경로와 동일
+    // 정규화가 identity 모킹이므로 입력 경로와 동일
     expect(result.path).toBe(inputPath);
     expect(result.isDisabled).toBe(false);
   });

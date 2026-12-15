@@ -3,7 +3,7 @@
  */
 
 import type { IpcMainInvokeEvent } from "electron";
-import { normalizePath } from "../lib/normalize-path.js";
+import { resolvePathLexically } from "../lib/normalize-path.js";
 import {
   getOfflineLibraryPaths,
   toggleLibraryPathOffline,
@@ -26,7 +26,7 @@ export async function toggleLibraryPathOfflineHandler(
   _event: IpcMainInvokeEvent,
   { path }: { path: string },
 ): Promise<{ path: string; isOffline: boolean }> {
-  const normalizedPath = normalizePath(path);
+  const normalizedPath = resolvePathLexically(path);
   const isOffline = await toggleLibraryPathOffline(normalizedPath);
   return { path: normalizedPath, isOffline };
 }

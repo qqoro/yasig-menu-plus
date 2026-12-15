@@ -9,9 +9,14 @@
 
 import type { IpcMainInvokeEvent } from "electron";
 import { access, stat } from "fs/promises";
+import { isAbsolute } from "path";
 import { db } from "../db/db-manager.js";
 import type { IpcMainEventMap, IpcRendererEventMap } from "../events.js";
-import { normalizePath } from "../lib/normalize-path.js";
+import {
+  normalizePathAsync,
+  resolvePathLexically,
+} from "../lib/normalize-path.js";
+import { isSameOrSubPath } from "../lib/path-contains.js";
 import { isJobRunning } from "../services/job-registry.js";
 import {
   addLibraryPath as addLibraryPathToDb,
@@ -26,6 +31,7 @@ import { deleteImage } from "../utils/downloader.js";
 import { toAbsolutePath } from "../utils/image-path.js";
 import { wrapIpcHandler } from "../utils/ipc-wrapper.js";
 import { createLogger } from "../utils/logger.js";
+import { validateDirectoryPath, ValidationError } from "../utils/validator.js";
 import { scanFolder } from "./home-scan.js";
 
 const log = createLogger("Library");
@@ -63,12 +69,34 @@ export async function getLibraryPathsHandler(
 }
 
 /**
- * 라이브러리 경로를 정규화해 등록 (IPC와 MCP가 공유)
+ * 라이브러리 경로를 검증·정규화해 등록 (IPC와 MCP가 공유)
+ *
+ * 상위·하위 관계인 경로를 함께 등록하면 겹치는 게임의 source가 스캔마다 바뀌고,
+ * 한쪽을 제거할 때 그 게임이 삭제되므로 막는다.
  */
 export async function registerLibraryPath(
   path: string,
 ): Promise<{ path: string }> {
-  const normalizedPath = normalizePath(path);
+  if (typeof path !== "string" || !isAbsolute(path.trim())) {
+    throw new ValidationError("전체 경로를 입력하세요. (예: D:\\Games)");
+  }
+  await validateDirectoryPath(path.trim());
+  const normalizedPath = await normalizePathAsync(path);
+
+  for (const existing of await getLibraryPaths()) {
+    if (normalizedPath.toLowerCase() === existing.toLowerCase()) continue;
+    if (isSameOrSubPath(normalizedPath, existing)) {
+      throw new ValidationError(
+        `이미 등록된 라이브러리 안의 폴더입니다: ${existing}`,
+      );
+    }
+    if (isSameOrSubPath(existing, normalizedPath)) {
+      throw new ValidationError(
+        `이미 등록된 라이브러리를 포함하는 폴더입니다: ${existing}`,
+      );
+    }
+  }
+
   await addLibraryPathToDb(normalizedPath);
   return { path: normalizedPath };
 }
@@ -96,48 +124,47 @@ export const removeLibraryPathHandler = wrapIpcHandler(
     _event: IpcMainInvokeEvent,
     payload: IpcRendererEventMap["removeLibraryPath"],
   ): Promise<IpcMainEventMap["libraryPathRemoved"]> => {
-    const { path } = payload;
-    const normalizedPath = normalizePath(path);
+    // 디스크의 실제 대소문자를 다시 읽지 않는다. 폴더 대소문자가 바뀌었으면 저장된 source와 어긋나 게임이 남기 때문
+    const normalizedPath = resolvePathLexically(payload.path);
 
-    // 해당 경로 하위의 게임 조회
-    const gamesToDelete = await db("games")
-      .where("source", normalizedPath)
-      .select("path", "thumbnail");
+    const { deletedGameCount, filesToDelete } = await db.transaction(
+      async (trx) => {
+        // raw 조건이라 snake_case 컬럼명 그대로 사용
+        const gamesToDelete = await trx("games")
+          .whereRaw("source = ? COLLATE NOCASE", [normalizedPath])
+          .select("path", "thumbnail");
+        const gamePaths = gamesToDelete.map((g) => g.path);
+        if (gamePaths.length === 0) {
+          await removeLibraryPathFromDb(normalizedPath, trx);
+          return { deletedGameCount: 0, filesToDelete: [] as string[] };
+        }
 
-    const gamePaths = gamesToDelete.map((g) => g.path);
-    const deletedGameCount = gamePaths.length;
+        const imagePaths: string[] = await trx("gameImages")
+          .whereIn("gamePath", gamePaths)
+          .pluck("path");
 
-    if (deletedGameCount > 0) {
-      // 썸네일 경로 조회
-      const thumbnailsToDelete = gamesToDelete
-        .map((g) => g.thumbnail)
-        .filter((t): t is string => t !== null);
+        await trx("gameMakers").whereIn("gamePath", gamePaths).delete();
+        await trx("gameCategories").whereIn("gamePath", gamePaths).delete();
+        await trx("gameTags").whereIn("gamePath", gamePaths).delete();
+        await trx("gameImages").whereIn("gamePath", gamePaths).delete();
+        // userGameData는 보존 (같은 게임을 다시 등록하면 플레이 기록 복원)
+        await trx("games").whereIn("path", gamePaths).delete();
+        await removeLibraryPathFromDb(normalizedPath, trx);
 
-      // 이미지 경로 조회
-      const imagesToDelete = await db("gameImages")
-        .whereIn("gamePath", gamePaths)
-        .pluck("path");
+        const thumbnails = gamesToDelete
+          .map((g) => g.thumbnail)
+          .filter((t): t is string => t !== null);
+        return {
+          deletedGameCount: gamePaths.length,
+          filesToDelete: [...thumbnails, ...imagePaths],
+        };
+      },
+    );
 
-      // 관계 데이터 삭제 (gamePath 기반)
-      await db("gameMakers").whereIn("gamePath", gamePaths).delete();
-      await db("gameCategories").whereIn("gamePath", gamePaths).delete();
-      await db("gameTags").whereIn("gamePath", gamePaths).delete();
-      await db("gameImages").whereIn("gamePath", gamePaths).delete();
-
-      // 게임 레코드 삭제 (userGameData는 보존됨)
-      await db("games").whereIn("path", gamePaths).delete();
-
-      // 썸네일 및 이미지 파일 삭제
-      for (const thumbnail of thumbnailsToDelete) {
-        await deleteImage(toAbsolutePath(thumbnail) ?? thumbnail);
-      }
-      for (const imagePath of imagesToDelete) {
-        await deleteImage(toAbsolutePath(imagePath) ?? imagePath);
-      }
+    // 파일은 DB 커밋 뒤에 지운다 (롤백되면 파일만 사라지는 일이 없게)
+    for (const file of filesToDelete) {
+      await deleteImage(toAbsolutePath(file) ?? file);
     }
-
-    // 경로 제거 (비활성·오프라인·스캔 기록도 함께 삭제됨)
-    await removeLibraryPathFromDb(normalizedPath);
 
     return { path: normalizedPath, deletedGameCount };
   },

@@ -6,10 +6,49 @@ vi.mock("fs", () => ({
   },
 }));
 
-import { realpathSync } from "fs";
-const mockRealpathNative = vi.mocked(realpathSync.native);
+vi.mock("fs/promises", () => ({
+  realpath: vi.fn(),
+}));
 
-import { normalizePath } from "./normalize-path.js";
+import { realpathSync } from "fs";
+import { realpath } from "fs/promises";
+const mockRealpathNative = vi.mocked(realpathSync.native);
+const mockRealpath = vi.mocked(realpath);
+
+import {
+  normalizePath,
+  normalizePathAsync,
+  resolvePathLexically,
+} from "./normalize-path.js";
+
+describe("resolvePathLexically", () => {
+  it("디스크에 접근하지 않고 구분자 통일·끝 구분자만 정리", () => {
+    expect(resolvePathLexically(" C:/Games/ ")).toBe("C:\\Games");
+    expect(resolvePathLexically("C:/")).toBe("C:\\");
+    expect(mockRealpathNative).not.toHaveBeenCalled();
+  });
+});
+
+describe("normalizePathAsync", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("실제 경로의 대소문자를 반영", async () => {
+    mockRealpath.mockResolvedValue("C:\\Games");
+    await expect(normalizePathAsync("c:/games")).resolves.toBe("C:\\Games");
+  });
+
+  it("응답이 없는 경로(끊긴 네트워크 드라이브)는 시간 제한 뒤 입력 기준 경로로", async () => {
+    mockRealpath.mockReturnValue(new Promise<string>(() => {}));
+    await expect(normalizePathAsync("Z:/Lib", 10)).resolves.toBe("Z:\\Lib");
+  });
+
+  it("없는 경로는 입력 기준 경로로", async () => {
+    mockRealpath.mockRejectedValue(new Error("ENOENT"));
+    await expect(normalizePathAsync("C:/None/")).resolves.toBe("C:\\None");
+  });
+});
 
 describe("normalizePath", () => {
   beforeEach(() => {

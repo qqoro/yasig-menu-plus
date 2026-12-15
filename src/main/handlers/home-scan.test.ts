@@ -96,6 +96,8 @@ vi.mock("../lib/folder-size.js", () => ({
 // normalizePath 모킹 — 테스트에서는 입력 경로를 그대로 반환
 vi.mock("../lib/normalize-path.js", () => ({
   normalizePath: (p: string) => p,
+  resolvePathLexically: (p: string) => p,
+  normalizePathAsync: async (p: string) => p,
 }));
 
 // db-manager 모킹: testDb를 동적 참조
@@ -821,7 +823,10 @@ describe("removeLibraryPathHandler — 라이브러리 경로 제거", () => {
     });
 
     // removeLibraryPath 호출 확인 (스캔 기록은 경로 행과 함께 삭제됨)
-    expect(removeLibraryPath).toHaveBeenCalledWith("/lib-empty");
+    expect(removeLibraryPath).toHaveBeenCalledWith(
+      "/lib-empty",
+      expect.anything(),
+    );
   });
 
   it("userGameData는 보존해야 한다", async () => {
@@ -864,7 +869,10 @@ describe("removeLibraryPathHandler — 라이브러리 경로 제거", () => {
     expect(result.deletedGameCount).toBe(0);
 
     // store 함수는 여전히 호출되어야 함
-    expect(removeLibraryPath).toHaveBeenCalledWith("/lib-no-games");
+    expect(removeLibraryPath).toHaveBeenCalledWith(
+      "/lib-no-games",
+      expect.anything(),
+    );
   });
 
   it("다른 라이브러리 경로의 게임은 영향받지 않아야 한다", async () => {
