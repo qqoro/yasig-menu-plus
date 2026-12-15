@@ -5,6 +5,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/vue-query";
 import { toast } from "vue-sonner";
+import { invalidateGameAggregates } from "../lib/query-invalidation";
 import { queryKeys } from "../queryKeys";
 import { JOB_BUSY_MESSAGE } from "./useAllInOneRefresh";
 
@@ -43,6 +44,7 @@ export function useRunCollector() {
     },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
+      invalidateGameAggregates(queryClient);
       queryClient.invalidateQueries({
         queryKey: queryKeys.gameDetail(variables.gamePath),
       });

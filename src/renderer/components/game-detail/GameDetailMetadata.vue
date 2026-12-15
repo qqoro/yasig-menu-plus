@@ -70,16 +70,27 @@ const formattedSize = computed(() => {
   return formatBytes(props.game.sizeBytes);
 });
 
-// 게임 데이터 변경 시 편집 상태 초기화
-watch(
-  () => props.game,
-  (newGame) => {
-    if (newGame) {
-      resetState();
-    }
-  },
-  { immediate: true },
-);
+// 다른 게임으로 바뀔 때만 초기화 (같은 게임의 재조회마다 초기화하면 편집 중인 값이 사라진다)
+watch(() => props.gamePath, resetState);
+
+// 편집을 시작할 때 최신 값을 가져온다
+function startEdit(
+  field: "originalTitle" | "title" | "translatedTitle" | "publishDate",
+) {
+  if (field === "originalTitle") {
+    editedOriginalTitle.value = props.game?.originalTitle || "";
+    isEditingOriginalTitle.value = true;
+  } else if (field === "title") {
+    editedTitle.value = props.game?.title || "";
+    isEditingTitle.value = true;
+  } else if (field === "translatedTitle") {
+    editedTranslatedTitle.value = props.game?.translatedTitle || "";
+    isEditingTranslatedTitle.value = true;
+  } else {
+    editedPublishDate.value = formattedPublishDate.value || "";
+    isEditingPublishDate.value = true;
+  }
+}
 
 // 원문 제목 저장
 async function saveTitle() {
@@ -230,7 +241,7 @@ defineExpose({ resetState });
     </div>
     <div v-else class="mt-1 flex items-center justify-between">
       <p class="text-lg font-semibold">{{ game?.title }}</p>
-      <Button size="icon" variant="ghost" @click="isEditingTitle = true">
+      <Button size="icon" variant="ghost" @click="startEdit('title')">
         <Edit2 :size="16" />
       </Button>
     </div>
@@ -252,11 +263,7 @@ defineExpose({ resetState });
     </div>
     <div v-else class="mt-1 flex items-center justify-between">
       <p class="text-sm">{{ game?.originalTitle }}</p>
-      <Button
-        size="icon"
-        variant="ghost"
-        @click="isEditingOriginalTitle = true"
-      >
+      <Button size="icon" variant="ghost" @click="startEdit('originalTitle')">
         <Edit2 :size="16" />
       </Button>
     </div>
@@ -296,11 +303,7 @@ defineExpose({ resetState });
       <p class="text-sm">
         {{ game?.translatedTitle || "없음" }}
       </p>
-      <Button
-        size="icon"
-        variant="ghost"
-        @click="isEditingTranslatedTitle = true"
-      >
+      <Button size="icon" variant="ghost" @click="startEdit('translatedTitle')">
         <Edit2 :size="16" />
       </Button>
     </div>
@@ -338,7 +341,7 @@ defineExpose({ resetState });
     </div>
     <div v-else class="mt-1 flex items-center justify-between">
       <p class="text-sm">{{ formattedPublishDate || "미정" }}</p>
-      <Button size="icon" variant="ghost" @click="isEditingPublishDate = true">
+      <Button size="icon" variant="ghost" @click="startEdit('publishDate')">
         <Edit2 :size="16" />
       </Button>
     </div>

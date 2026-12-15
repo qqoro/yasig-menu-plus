@@ -37,10 +37,7 @@ import FirstRunSetup from "../components/FirstRunSetup.vue";
 import { shouldShowFirstRun } from "../lib/first-run";
 import { useJobStatus } from "../composables/useJobStatus";
 import { formatSyncProgress } from "../lib/job-label";
-import {
-  useAutoScanListener,
-  useSizeSortNotice,
-} from "../composables/useGames";
+import { useSizeSortNotice } from "../composables/useGames";
 import { useGridLayout } from "../composables/useGridLayout";
 import { useHiddenTags } from "../composables/useHiddenTags";
 import { useHomeActions } from "../composables/useHomeActions";
@@ -79,9 +76,6 @@ const activeLibraryPaths = computed(() => {
 });
 
 const uiStore = useUIStore();
-
-// 자동 스캔 완료 리스너 (포커스/시작 시 스캔 후 캐시 무효화)
-useAutoScanListener();
 
 // 용량순 정렬 시 용량 미측정 게임 안내
 const { notifyUnmeasuredSize } = useSizeSortNotice();

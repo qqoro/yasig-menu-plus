@@ -19,6 +19,7 @@ import {
   useQueryClient,
 } from "@tanstack/vue-query";
 import { computed, ref, toRaw, watch, type Ref } from "vue";
+import { invalidateGameAggregates } from "../lib/query-invalidation";
 import { queryKeys } from "../queryKeys";
 import type { GameItem, SearchQuery } from "../types";
 
@@ -320,6 +321,7 @@ export function useSearch(sourcePaths: () => string[]) {
     onSuccess: () => {
       // 검색 결과 자동 리페칭
       queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
+      invalidateGameAggregates(queryClient);
     },
   });
 
@@ -332,6 +334,7 @@ export function useSearch(sourcePaths: () => string[]) {
     onSuccess: () => {
       // 검색 결과 자동 리페칭
       queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
+      invalidateGameAggregates(queryClient);
     },
   });
 
@@ -344,6 +347,7 @@ export function useSearch(sourcePaths: () => string[]) {
     onSuccess: () => {
       // 검색 결과 자동 리페칭
       queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
+      invalidateGameAggregates(queryClient);
     },
   });
 
@@ -359,6 +363,7 @@ export function useSearch(sourcePaths: () => string[]) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
+      invalidateGameAggregates(queryClient);
     },
   });
 

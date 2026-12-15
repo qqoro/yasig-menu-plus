@@ -14,6 +14,7 @@ import {
 import type { Ref } from "vue";
 import { toast } from "vue-sonner";
 import type { DuplicateGroup, DuplicateSearchOptions } from "../types";
+import { invalidateGameAggregates } from "../lib/query-invalidation";
 import { queryKeys } from "../queryKeys";
 import { useDeleteFailureStore } from "../stores/deleteFailureStore";
 
@@ -50,9 +51,8 @@ export function useDeleteGames() {
       return await window.api.invoke("deleteGames", vars);
     },
     onSuccess: (data, vars) => {
-      // 게임 목록 및 중복 목록 캐시 무효화
       queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
-      queryClient.invalidateQueries({ queryKey: queryKeys.duplicates.all });
+      invalidateGameAggregates(queryClient);
 
       // 실패한 게임은 목록에 그대로 남고, 모달로 모아 보여준다.
       // 네트워크 드라이브(NAS)는 휴지통이 없어 휴지통 이동이 항상 실패한다

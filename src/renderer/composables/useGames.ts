@@ -17,6 +17,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import type { Ref } from "vue";
 import type { GameItem, SearchQuery } from "../types";
 import { createLogger } from "../lib/logger";
+import { invalidateGameAggregates } from "../lib/query-invalidation";
 import { queryKeys } from "../queryKeys";
 import { toast } from "vue-sonner";
 
@@ -254,8 +255,7 @@ export function useAutoScanListener() {
   function onAutoScanDone(data: { addedCount: number; deletedCount: number }) {
     // Vue Query 캐시 무효화 → 자동으로 게임 목록 리페치
     queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
-    // 중복 게임 목록도 무효화 (게임 수집 시 중복 상태가 변경될 수 있음)
-    queryClient.invalidateQueries({ queryKey: queryKeys.duplicates.all });
+    invalidateGameAggregates(queryClient);
     if (data.addedCount > 0) {
       toast.success(`${data.addedCount}개의 새 게임이 추가되었습니다.`);
     }

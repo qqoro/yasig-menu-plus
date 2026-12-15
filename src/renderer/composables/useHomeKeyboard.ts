@@ -1,4 +1,5 @@
 import { onMounted, onUnmounted, type Ref } from "vue";
+import { hasOpenOverlay, isEditableTarget } from "../lib/keyboard";
 
 export function useHomeKeyboard(options: {
   searchBarRef: Ref<{ focus: () => void } | null>;
@@ -31,14 +32,15 @@ export function useHomeKeyboard(options: {
       event.preventDefault();
       options.searchBarRef.value?.focus();
     }
-    // Ctrl+A: 전체 선택
-    if ((event.ctrlKey || event.metaKey) && event.key === "a") {
-      if (document.activeElement?.tagName === "INPUT") return;
+    // Ctrl+A: 전체 선택 (글자 입력 중이거나 창·메뉴가 열려 있으면 기본 동작에 맡긴다)
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
+      if (isEditableTarget(event.target) || hasOpenOverlay()) return;
       event.preventDefault();
       options.toggleSelectAll();
     }
-    // Escape: 선택 해제
+    // Escape: 선택 해제 (자동완성·창·메뉴를 닫는 ESC는 그쪽에 양보)
     if (event.key === "Escape" && options.multiSelect.isSelectionMode.value) {
+      if (event.defaultPrevented || hasOpenOverlay()) return;
       event.preventDefault();
       options.multiSelect.clearSelection();
     }

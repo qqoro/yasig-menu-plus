@@ -3,7 +3,8 @@
  * Vue Query 기반 기존 이미지 일괄 변환
  */
 
-import { useMutation } from "@tanstack/vue-query";
+import { useMutation, useQueryClient } from "@tanstack/vue-query";
+import { invalidateGameImagePaths } from "../lib/query-invalidation";
 
 /**
  * 변환 결과 타입
@@ -19,10 +20,13 @@ export interface ConvertResult {
  * 기존 이미지 WebP 변환 Mutation
  */
 export function useConvertImagesToWebp() {
+  const queryClient = useQueryClient();
   return useMutation<ConvertResult, Error, void>({
     mutationFn: async () => {
       const result = await window.api.invoke("convertImagesToWebp");
       return result;
     },
+    // 원본을 지우고 DB 경로를 .webp로 바꾸므로, 중간에 실패해도 이미 바뀐 경로가 있다
+    onSettled: () => invalidateGameImagePaths(queryClient),
   });
 }

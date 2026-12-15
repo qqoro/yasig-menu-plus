@@ -4,6 +4,7 @@ import { ImageOff, Loader2, Star, Tag } from "lucide-vue-next";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useHiddenTags } from "@/composables/useHiddenTags";
 import { useListCheckImage } from "@/composables/useListCheck";
+import { isEditableTarget } from "@/lib/keyboard";
 
 /** 미리보기 한 장 — 바로 표시 가능한 src 또는 받아와야 하는 원격 url */
 export type PreviewSlide = { src: string } | { url: string };
@@ -78,15 +79,6 @@ function handleWheel(event: WheelEvent): void {
   if (now - lastWheelAt < WHEEL_COOLDOWN_MS) return;
   lastWheelAt = now;
   move(delta > 0 ? 1 : -1);
-}
-
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return (
-    target.isContentEditable ||
-    target.tagName === "INPUT" ||
-    target.tagName === "TEXTAREA"
-  );
 }
 
 function handleKeydown(event: KeyboardEvent): void {

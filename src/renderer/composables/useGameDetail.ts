@@ -5,6 +5,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import type { Ref } from "vue";
+import { invalidateGameAggregates } from "../lib/query-invalidation";
 import { queryKeys } from "../queryKeys";
 import type { GameDetailItem } from "../types";
 
@@ -45,6 +46,7 @@ export function useUpdateMetadata() {
     },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
+      invalidateGameAggregates(queryClient);
       queryClient.invalidateQueries({
         queryKey: queryKeys.gameDetail(variables.path),
       });
@@ -63,6 +65,7 @@ export function useUpdateRating() {
     },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
+      invalidateGameAggregates(queryClient);
       queryClient.invalidateQueries({
         queryKey: queryKeys.gameDetail(variables.path),
       });
@@ -81,6 +84,7 @@ export function useAddMaker() {
     },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
+      invalidateGameAggregates(queryClient);
       queryClient.invalidateQueries({
         queryKey: queryKeys.gameDetail(variables.path),
       });
@@ -99,6 +103,7 @@ export function useRemoveMaker() {
     },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
+      invalidateGameAggregates(queryClient);
       queryClient.invalidateQueries({
         queryKey: queryKeys.gameDetail(variables.path),
       });
@@ -117,6 +122,7 @@ export function useAddCategory() {
     },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
+      invalidateGameAggregates(queryClient);
       queryClient.invalidateQueries({
         queryKey: queryKeys.gameDetail(variables.path),
       });
@@ -135,6 +141,7 @@ export function useRemoveCategory() {
     },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
+      invalidateGameAggregates(queryClient);
       queryClient.invalidateQueries({
         queryKey: queryKeys.gameDetail(variables.path),
       });
@@ -153,6 +160,7 @@ export function useAddTag() {
     },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
+      invalidateGameAggregates(queryClient);
       queryClient.invalidateQueries({
         queryKey: queryKeys.gameDetail(variables.path),
       });
@@ -171,6 +179,7 @@ export function useRemoveTag() {
     },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
+      invalidateGameAggregates(queryClient);
       queryClient.invalidateQueries({
         queryKey: queryKeys.gameDetail(variables.path),
       });
@@ -245,6 +254,7 @@ export function useToggleFavorite() {
     onSuccess: (_, path) => {
       // 목록과 해당 게임 상세 쿼리 무효화
       queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
+      invalidateGameAggregates(queryClient);
       queryClient.invalidateQueries({ queryKey: queryKeys.gameDetail(path) });
     },
   });
@@ -262,6 +272,7 @@ export function useToggleHidden() {
     onSuccess: (_, path) => {
       // 목록과 해당 게임 상세 쿼리 무효화
       queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
+      invalidateGameAggregates(queryClient);
       queryClient.invalidateQueries({ queryKey: queryKeys.gameDetail(path) });
     },
   });
@@ -279,6 +290,7 @@ export function useToggleClear() {
     onSuccess: (_, path) => {
       // 목록과 해당 게임 상세 쿼리 무효화
       queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
+      invalidateGameAggregates(queryClient);
       queryClient.invalidateQueries({ queryKey: queryKeys.gameDetail(path) });
     },
   });

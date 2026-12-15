@@ -17,6 +17,7 @@ import type {
   PendingBotBlock,
 } from "../../main/events.js";
 import { formatSyncProgress, formatSyncSummary } from "../lib/job-label";
+import { invalidateGameAggregates } from "../lib/query-invalidation";
 import { queryKeys } from "../queryKeys";
 import { useJobStatus } from "./useJobStatus";
 
@@ -45,6 +46,7 @@ export function useJobEvents(options: {
     if (!payload.ok) {
       toast.error(FAILURE_TITLES[payload.kind], { description: payload.error });
       queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
+      invalidateGameAggregates(queryClient);
       return;
     }
 
@@ -82,12 +84,14 @@ export function useJobEvents(options: {
             : "미수집 게임 정보 수집이 완료되었습니다.",
         );
         queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
+        invalidateGameAggregates(queryClient);
         break;
       case "translate":
         toast.success("전체 번역 완료", {
           description: `성공: ${payload.result.success}, 실패: ${payload.result.failed}`,
         });
         queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
+        invalidateGameAggregates(queryClient);
         break;
     }
   }

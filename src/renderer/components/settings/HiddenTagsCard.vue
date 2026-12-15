@@ -76,6 +76,8 @@ function handleKeydown(event: KeyboardEvent) {
       break;
     }
     case "Escape":
+      // 후보 목록을 닫는 ESC는 여기서 소비해 창 최소화로 이어지지 않게 한다
+      if (showSuggestions.value) event.preventDefault();
       showSuggestions.value = false;
       break;
   }

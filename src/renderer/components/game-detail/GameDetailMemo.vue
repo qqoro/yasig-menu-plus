@@ -20,16 +20,14 @@ const editedMemo = ref("");
 
 const updateMetadata = useUpdateMetadata();
 
-// 게임 데이터 변경 시 편집 상태 초기화
-watch(
-  () => props.game,
-  (newGame) => {
-    if (newGame) {
-      resetState();
-    }
-  },
-  { immediate: true },
-);
+// 다른 게임으로 바뀔 때만 초기화 (같은 게임의 재조회마다 초기화하면 작성 중인 메모가 사라진다)
+watch(() => props.gamePath, resetState);
+
+// 편집을 시작할 때 최신 값을 가져온다
+function startEdit() {
+  editedMemo.value = props.game?.memo || "";
+  isEditingMemo.value = true;
+}
 
 // 메모 저장
 async function saveMemo() {
@@ -85,7 +83,7 @@ defineExpose({ resetState });
       <p class="text-sm whitespace-pre-wrap">
         {{ game?.memo || "메모 없음" }}
       </p>
-      <Button size="icon" variant="ghost" @click="isEditingMemo = true">
+      <Button size="icon" variant="ghost" @click="startEdit">
         <Edit2 :size="16" />
       </Button>
     </div>

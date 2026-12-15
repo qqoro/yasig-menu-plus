@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useIntersectionObserver } from "@vueuse/core";
 import { Loader2 } from "lucide-vue-next";
-import { onUnmounted, ref } from "vue";
+import { nextTick, onUnmounted, ref, watch } from "vue";
 import type { ViewMode } from "../stores/uiStore";
 import type { GameItem, SearchQuery } from "../types";
 import GameCard from "./GameCard.vue";
@@ -61,19 +61,39 @@ const emit = defineEmits<Emits>();
 
 // 무한 스크롤 트리거용 ref
 const loadMoreTrigger = ref<HTMLElement | null>(null);
+const PRELOAD_MARGIN_PX = 100;
+
+function canLoadMore(): boolean {
+  return props.hasNextPage && !props.isFetchingNextPage;
+}
 
 // Intersection Observer로 무한 스크롤 구현
 const { stop } = useIntersectionObserver(
   loadMoreTrigger,
   ([{ isIntersecting }]) => {
-    if (isIntersecting && props.hasNextPage && !props.isFetchingNextPage) {
+    if (isIntersecting && canLoadMore()) {
       emit("loadMore");
     }
   },
   {
     threshold: 0.1, // 10%가 보이면 트리거
-    rootMargin: "100px", // 미리 100px 전에 로드
+    rootMargin: `${PRELOAD_MARGIN_PX}px`, // 미리 100px 전에 로드
   },
+);
+
+// 옵저버는 교차 상태가 바뀔 때만 알리므로, 한 페이지가 화면을 다 채우지 못해 트리거가 계속 보이면 이어서 불러온다.
+// 옵저버의 마지막 상태는 렌더 직후엔 아직 갱신 전이라, 실제 위치를 재서 판단한다
+watch(
+  () => [props.isFetchingNextPage, props.hasNextPage],
+  () =>
+    nextTick(() => {
+      const trigger = loadMoreTrigger.value;
+      if (!trigger || !canLoadMore()) return;
+      const rect = trigger.getBoundingClientRect();
+      if (rect.top <= window.innerHeight + PRELOAD_MARGIN_PX) {
+        emit("loadMore");
+      }
+    }),
 );
 
 // GameCard의 select 이벤트는 (game, event) 두 인자를 전달하므로 래퍼 함수 필요

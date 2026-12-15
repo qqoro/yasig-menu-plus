@@ -140,7 +140,11 @@ function handleKeydown(event: KeyboardEvent): void {
   }
 
   // Tab 키로 자동완성 선택
-  if (event.key === "Tab" && showAutocomplete && suggestions.value.length > 0) {
+  if (
+    event.key === "Tab" &&
+    showAutocomplete.value &&
+    suggestions.value.length > 0
+  ) {
     event.preventDefault();
     const selected = suggestions.value[selectedIndex.value];
     if (selected) {
@@ -152,7 +156,7 @@ function handleKeydown(event: KeyboardEvent): void {
   // Enter 키로 자동완성 선택
   if (
     event.key === "Enter" &&
-    showAutocomplete &&
+    showAutocomplete.value &&
     suggestions.value.length > 0
   ) {
     event.preventDefault();
@@ -243,6 +247,7 @@ defineExpose({
     <div
       v-if="showAutocomplete && suggestions.length > 0"
       ref="autocompleteRef"
+      role="listbox"
       class="bg-popover border-border absolute z-50 mt-1 max-h-60 w-full overflow-y-auto rounded-md border shadow-lg"
     >
       <div

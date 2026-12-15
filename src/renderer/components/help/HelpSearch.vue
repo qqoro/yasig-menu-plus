@@ -54,6 +54,8 @@ function scrollToResult(index: number) {
 
 function handleKeydown(e: KeyboardEvent) {
   if (e.key === "Escape") {
+    // 검색어를 지우는 ESC는 여기서 소비해 창 최소화로 이어지지 않게 한다
+    if (query.value) e.preventDefault();
     query.value = "";
     (inputRef.value?.$el as HTMLInputElement)?.blur();
     return;

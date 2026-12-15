@@ -18,6 +18,8 @@ import { useExternalChangeListener } from "./composables/useExternalChangeListen
 import { useNonGameHintListener } from "./composables/useNonGameHintListener";
 import { useJobEvents } from "./composables/useJobEvents";
 import { useRunningGamesListener } from "./composables/useRunningGames";
+import { useAutoScanListener } from "./composables/useGames";
+import { createEscapeMinimizer } from "./lib/keyboard";
 import { queryKeys } from "./queryKeys";
 import { useQueryClient } from "@tanstack/vue-query";
 import { useUIStore } from "./stores/uiStore";
@@ -51,6 +53,9 @@ useExternalChangeListener();
 
 // 건너뛴 영상·음성 작품 폴더 안내 (한 번만 마운트)
 useNonGameHintListener();
+
+// 포커스·시작 자동 스캔 결과 반영 (어느 화면에 있든 받도록 한 번만 마운트)
+useAutoScanListener();
 
 // 현재 경로가 홈인지 확인
 const isHomePage = computed(() => route.path === "/");
@@ -99,6 +104,7 @@ function onGameSessionEnded(data: {
   queryClient.invalidateQueries({
     queryKey: queryKeys.playSessions(data.path),
   });
+  queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
 }
 
 onMounted(async () => {
@@ -115,26 +121,17 @@ onMounted(async () => {
   uiStore.initializeTheme();
   setupWindowListeners();
 
-  // ESC 키 전역 리스너 - 모달이 열려있지 않을 때 창 최소화
+  // 전역 단축키: F1 도움말, 다른 곳에서 처리하지 않은 ESC는 창 최소화
+  const minimizeOnEscape = createEscapeMinimizer({ minimize: minimizeWindow });
   const handleKeyDown = (event: KeyboardEvent) => {
-    // F1 키로 도움말 열기
     if (event.key === "F1") {
       event.preventDefault();
       showHelpDialog.value = true;
       return;
     }
-
-    if (event.key === "Escape") {
-      // 열린 다이얼로그가 있는지 확인 (shadcn-vue/reka-ui Dialog)
-      const openDialog = document.querySelector(
-        '[role="dialog"][data-state="open"]',
-      );
-      if (!openDialog) {
-        minimizeWindow();
-      }
-    }
+    minimizeOnEscape(event);
   };
-  document.addEventListener("keydown", handleKeyDown);
+  window.addEventListener("keydown", handleKeyDown, { capture: true });
 
   // IPC Message 이벤트 리스너 - main 프로세스에서 오는 메시지를 toast로 표시
   window.api.on(

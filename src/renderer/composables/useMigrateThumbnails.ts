@@ -3,7 +3,8 @@
  * Vue Query 기반 이전 버전 썸네일 가져오기
  */
 
-import { useMutation } from "@tanstack/vue-query";
+import { useMutation, useQueryClient } from "@tanstack/vue-query";
+import { invalidateGameImagePaths } from "../lib/query-invalidation";
 
 /**
  * 마이그레이션 결과 타입
@@ -18,6 +19,7 @@ export interface MigrationResult {
  * 썸네일 마이그레이션 Mutation
  */
 export function useMigrateThumbnails() {
+  const queryClient = useQueryClient();
   return useMutation<MigrationResult, Error, string>({
     mutationFn: async (sourceFolder: string) => {
       const result = await window.api.invoke("migrateThumbnails", {
@@ -25,5 +27,6 @@ export function useMigrateThumbnails() {
       });
       return result;
     },
+    onSettled: () => invalidateGameImagePaths(queryClient),
   });
 }
