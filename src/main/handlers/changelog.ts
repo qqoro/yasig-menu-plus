@@ -4,6 +4,7 @@
  * GitHub Releases에서 체인지로그 정보를 조회
  */
 
+import { registerIpc } from "../utils/ipc-wrapper.js";
 import type { BrowserWindow, IpcMainInvokeEvent } from "electron";
 import { ipcMain } from "electron";
 import { IpcRendererSend } from "../events.js";
@@ -32,5 +33,5 @@ export async function getChangelogHandler(
  * 체인지로그 핸들러 설정
  */
 export function setupChangelogHandler(_mainWindow: BrowserWindow): void {
-  ipcMain.handle(IpcRendererSend.GetChangelog, getChangelogHandler);
+  registerIpc(ipcMain, IpcRendererSend.GetChangelog, getChangelogHandler);
 }

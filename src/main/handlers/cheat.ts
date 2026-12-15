@@ -8,7 +8,7 @@
 import { ipcMain } from "electron";
 import { IpcRendererSend } from "../events.js";
 import { cheatInjector } from "../services/cheat-injector.js";
-import { wrapIpcHandler } from "../utils/ipc-wrapper.js";
+import { registerIpc, wrapIpcHandler } from "../utils/ipc-wrapper.js";
 import { launchGame, withLaunchReservation } from "./home-game-control.js";
 
 /**
@@ -60,6 +60,10 @@ const playGameWithCheatHandler = wrapIpcHandler(
  * 치트 플러그인 관련 IPC 핸들러 등록
  */
 export function registerCheatHandlers(): void {
-  ipcMain.handle(IpcRendererSend.DetectRpgMaker, detectRpgMakerHandler);
-  ipcMain.handle(IpcRendererSend.PlayGameWithCheat, playGameWithCheatHandler);
+  registerIpc(ipcMain, IpcRendererSend.DetectRpgMaker, detectRpgMakerHandler);
+  registerIpc(
+    ipcMain,
+    IpcRendererSend.PlayGameWithCheat,
+    playGameWithCheatHandler,
+  );
 }

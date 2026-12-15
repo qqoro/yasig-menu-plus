@@ -1,3 +1,4 @@
+import { registerIpc } from "./utils/ipc-wrapper.js";
 import dayjs from "dayjs";
 import customParseFormat from "dayjs/plugin/customParseFormat.js";
 import { app, BrowserWindow, ipcMain, session, shell } from "electron";
@@ -279,103 +280,127 @@ function createWindow() {
  */
 function registerIpcHandlers() {
   // ========== 게임 목록 관련 ==========
-  ipcMain.handle(IpcRendererSend.RefreshList, refreshListHandler);
-  ipcMain.handle(
+  registerIpc(ipcMain, IpcRendererSend.RefreshList, refreshListHandler);
+  registerIpc(
+    ipcMain,
     IpcRendererSend.CountUnmeasuredSize,
     countUnmeasuredSizeHandler,
   );
 
   // ========== 게임 실행 관련 ==========
-  ipcMain.handle(IpcRendererSend.PlayGame, playGameHandler);
-  ipcMain.handle(IpcRendererSend.OpenFolder, openFolderHandler);
+  registerIpc(ipcMain, IpcRendererSend.PlayGame, playGameHandler);
+  registerIpc(ipcMain, IpcRendererSend.OpenFolder, openFolderHandler);
 
   // ========== 윈도우 제어 ==========
-  ipcMain.handle(IpcRendererSend.MinimizeWindow, minimizeWindowHandler);
-  ipcMain.handle(IpcRendererSend.MaximizeWindow, maximizeWindowHandler);
-  ipcMain.handle(IpcRendererSend.CloseWindow, closeWindowHandler);
+  registerIpc(ipcMain, IpcRendererSend.MinimizeWindow, minimizeWindowHandler);
+  registerIpc(ipcMain, IpcRendererSend.MaximizeWindow, maximizeWindowHandler);
+  registerIpc(ipcMain, IpcRendererSend.CloseWindow, closeWindowHandler);
 
   // ========== 다이얼로그 ==========
-  ipcMain.handle(IpcRendererSend.SelectFolder, selectFolderHandler);
-  ipcMain.handle(IpcRendererSend.SelectFile, selectFileHandler);
-  ipcMain.handle(IpcRendererSend.SelectProgram, selectProgramHandler);
-  ipcMain.handle(
+  registerIpc(ipcMain, IpcRendererSend.SelectFolder, selectFolderHandler);
+  registerIpc(ipcMain, IpcRendererSend.SelectFile, selectFileHandler);
+  registerIpc(ipcMain, IpcRendererSend.SelectProgram, selectProgramHandler);
+  registerIpc(
+    ipcMain,
     IpcRendererSend.SelectExecutableFile,
     selectExecutableFileHandler,
   );
 
   // ========== 컬렉터 관련 ==========
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.RunCollector,
     CollectorHandlers.runCollectorHandler,
   );
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.RunAllCollectors,
     CollectorHandlers.runAllCollectorsHandler,
   );
-  ipcMain.handle(IpcRendererSend.GetNewCookie, CollectorHandlers.getNewCookie);
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
+    IpcRendererSend.GetNewCookie,
+    CollectorHandlers.getNewCookie,
+  );
+  registerIpc(
+    ipcMain,
     IpcRendererSend.ResolveBotBlock,
     CollectorHandlers.resolveBotBlockHandler,
   );
 
   // ========== 썸네일 관련 ==========
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.DownloadThumbnail,
     ThumbnailHandlers.downloadThumbnailHandler,
   );
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.DeleteThumbnail,
     ThumbnailHandlers.deleteThumbnailHandler,
   );
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.CleanUnusedThumbnails,
     ThumbnailHandlers.cleanUnusedThumbnailsHandler,
   );
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.MigrateThumbnails,
     ThumbnailHandlers.migrateThumbnailsHandler,
   );
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.ConvertImagesToWebp,
     ThumbnailHandlers.convertImagesToWebpHandler,
   );
 
   // ========== 게임 이미지 관련 ==========
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.GetGameImages,
     GameImagesHandlers.getGameImagesHandler,
   );
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.AddGameImageFromUrl,
     GameImagesHandlers.addGameImageFromUrlHandler,
   );
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.AddGameImagesFromFiles,
     GameImagesHandlers.addGameImagesFromFilesHandler,
   );
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.DeleteGameImage,
     GameImagesHandlers.deleteGameImageHandler,
   );
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.SetThumbnailFromImage,
     GameImagesHandlers.setThumbnailFromImageHandler,
   );
 
   // ========== 검색 및 필터링 관련 ==========
-  ipcMain.handle(IpcRendererSend.SearchGames, searchGamesHandler);
-  ipcMain.handle(IpcRendererSend.GetRandomGame, getRandomGameHandler);
-  ipcMain.handle(IpcRendererSend.ToggleFavorite, (event, payload) =>
+  registerIpc(ipcMain, IpcRendererSend.SearchGames, searchGamesHandler);
+  registerIpc(ipcMain, IpcRendererSend.GetRandomGame, getRandomGameHandler);
+  registerIpc(ipcMain, IpcRendererSend.ToggleFavorite, (event, payload) =>
     toggleGameHandler(event, payload, "is_favorite"),
   );
-  ipcMain.handle(IpcRendererSend.ToggleHidden, (event, payload) =>
+  registerIpc(ipcMain, IpcRendererSend.ToggleHidden, (event, payload) =>
     toggleGameHandler(event, payload, "is_hidden"),
   );
-  ipcMain.handle(IpcRendererSend.ToggleClear, (event, payload) =>
+  registerIpc(ipcMain, IpcRendererSend.ToggleClear, (event, payload) =>
     toggleGameHandler(event, payload, "is_clear"),
   );
-  ipcMain.handle(IpcRendererSend.BatchToggleGames, batchToggleGamesHandler);
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
+    IpcRendererSend.BatchToggleGames,
+    batchToggleGamesHandler,
+  );
+  registerIpc(
+    ipcMain,
     IpcRendererSend.GetAutocompleteSuggestions,
     getAutocompleteSuggestionsHandler,
   );
@@ -385,146 +410,199 @@ function registerIpcHandlers() {
   registerGameUpdateHandlers();
 
   // ========== 원본 사이트 열기 ==========
-  ipcMain.handle(IpcRendererSend.OpenOriginalSite, openOriginalSiteHandler);
+  registerIpc(
+    ipcMain,
+    IpcRendererSend.OpenOriginalSite,
+    openOriginalSiteHandler,
+  );
 
   // ========== 실행 파일 관리 ==========
-  ipcMain.handle(IpcRendererSend.SetExecutablePath, setExecutablePathHandler);
+  registerIpc(
+    ipcMain,
+    IpcRendererSend.SetExecutablePath,
+    setExecutablePathHandler,
+  );
 
   // ========== 실행 제외 목록 관리 ==========
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.GetExcludedExecutables,
     getExcludedExecutablesHandler,
   );
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.AddExcludedExecutable,
     addExcludedExecutableHandler,
   );
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.RemoveExcludedExecutable,
     removeExcludedExecutableHandler,
   );
 
   // ========== 라이브러리 경로 관리 ==========
-  ipcMain.handle(IpcRendererSend.GetLibraryPaths, getLibraryPathsHandler);
-  ipcMain.handle(IpcRendererSend.AddLibraryPath, addLibraryPathHandler);
-  ipcMain.handle(IpcRendererSend.RemoveLibraryPath, removeLibraryPathHandler);
-  ipcMain.handle(
+  registerIpc(ipcMain, IpcRendererSend.GetLibraryPaths, getLibraryPathsHandler);
+  registerIpc(ipcMain, IpcRendererSend.AddLibraryPath, addLibraryPathHandler);
+  registerIpc(
+    ipcMain,
+    IpcRendererSend.RemoveLibraryPath,
+    removeLibraryPathHandler,
+  );
+  registerIpc(
+    ipcMain,
     IpcRendererSend.ToggleLibraryPathVisibility,
     toggleLibraryPathVisibilityHandler,
   );
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.GetDisabledLibraryPaths,
     getDisabledLibraryPathsHandler,
   );
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.SetAllLibraryPathsDisabled,
     setAllLibraryPathsDisabledHandler,
   );
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.ToggleLibraryPathOffline,
     toggleLibraryPathOfflineHandler,
   );
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.GetOfflineLibraryPaths,
     getOfflineLibraryPathsHandler,
   );
 
   // ========== 번역 관련 ==========
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.TranslateTitle,
     TranslationHandlers.translateTitleHandler,
   );
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.TranslateAllTitles,
     TranslationHandlers.translateAllTitlesHandler,
   );
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.GetTranslationSettings,
     TranslationHandlers.getTranslationSettingsHandler,
   );
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.SetTranslationSettings,
     TranslationHandlers.setTranslationSettingsHandler,
   );
 
   // ========== 마지막 갱신 시간 관련 ==========
-  ipcMain.handle(IpcRendererSend.LastRefreshedSet, setLastRefreshedHandler);
-  ipcMain.handle(IpcRendererSend.LastRefreshedGet, getLastRefreshedHandler);
-  ipcMain.handle(IpcRendererSend.GetJobStatus, getJobStatusHandler);
-  ipcMain.handle(IpcRendererSend.RunFullSync, runFullSyncHandler);
-  ipcMain.handle(IpcRendererSend.GetRunningGames, getRunningGamesHandler);
+  registerIpc(
+    ipcMain,
+    IpcRendererSend.LastRefreshedSet,
+    setLastRefreshedHandler,
+  );
+  registerIpc(
+    ipcMain,
+    IpcRendererSend.LastRefreshedGet,
+    getLastRefreshedHandler,
+  );
+  registerIpc(ipcMain, IpcRendererSend.GetJobStatus, getJobStatusHandler);
+  registerIpc(ipcMain, IpcRendererSend.RunFullSync, runFullSyncHandler);
+  registerIpc(ipcMain, IpcRendererSend.GetRunningGames, getRunningGamesHandler);
 
   // ========== 라이브러리 스캔 기록 관련 ==========
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.GetLibraryScanHistory,
     getLibraryScanHistoryHandler,
   );
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.GetAllLibraryScanHistory,
     getAllLibraryScanHistoryHandler,
   );
 
   // ========== 통합 설정 관리 ==========
-  ipcMain.handle(IpcRendererSend.GetAllSettings, getAllSettingsHandler);
-  ipcMain.handle(IpcRendererSend.UpdateSettings, updateSettingsHandler);
-  ipcMain.handle(IpcRendererSend.OpenDataFolder, openDataFolderHandler);
+  registerIpc(ipcMain, IpcRendererSend.GetAllSettings, getAllSettingsHandler);
+  registerIpc(ipcMain, IpcRendererSend.UpdateSettings, updateSettingsHandler);
+  registerIpc(ipcMain, IpcRendererSend.OpenDataFolder, openDataFolderHandler);
 
   // ========== 도움말 조회 이력 ==========
-  ipcMain.handle(IpcRendererSend.GetViewedHelpCards, getViewedHelpCardsHandler);
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
+    IpcRendererSend.GetViewedHelpCards,
+    getViewedHelpCardsHandler,
+  );
+  registerIpc(
+    ipcMain,
     IpcRendererSend.MarkHelpCardsViewed,
     markHelpCardsViewedHandler,
   );
 
   // ========== 플레이 타임 관련 ==========
-  ipcMain.handle(IpcRendererSend.GetPlayTime, getPlayTimeHandler);
-  ipcMain.handle(IpcRendererSend.GetPlaySessions, getPlaySessionsHandler);
+  registerIpc(ipcMain, IpcRendererSend.GetPlayTime, getPlayTimeHandler);
+  registerIpc(ipcMain, IpcRendererSend.GetPlaySessions, getPlaySessionsHandler);
 
   // ========== 자동 업데이트 관련 ==========
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.CheckForUpdate,
     AutoUpdateHandlers.checkForUpdateHandler,
   );
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.DownloadUpdate,
     AutoUpdateHandlers.downloadUpdateHandler,
   );
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.InstallUpdate,
     AutoUpdateHandlers.installUpdateHandler,
   );
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.GetAutoUpdateSettings,
     AutoUpdateHandlers.getAutoUpdateSettingsHandler,
   );
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.SetAutoUpdateSettings,
     AutoUpdateHandlers.setAutoUpdateSettingsHandler,
   );
 
   // ========== 중복 게임 관리 ==========
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.FindDuplicates,
     DuplicatesHandlers.findDuplicatesHandler,
   );
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.DeleteGames,
     DuplicatesHandlers.deleteGamesHandler,
   );
 
   // ========== 파일명 관리 ==========
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.PreviewRename,
     RenameHandlers.previewRenameHandler,
   );
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.ExecuteRename,
     RenameHandlers.executeRenameHandler,
   );
 
   // ========== 대시보드 통계 ==========
-  ipcMain.handle(IpcRendererSend.GetDashboardStats, getDashboardStatsHandler);
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
+    IpcRendererSend.GetDashboardStats,
+    getDashboardStatsHandler,
+  );
+  registerIpc(
+    ipcMain,
     IpcRendererSend.GetLibraryStorageSize,
     getLibraryStorageSizeHandler,
   );
@@ -533,34 +611,37 @@ function registerIpcHandlers() {
   setupChangelogHandler(mainWindow);
 
   // ========== 디버그 데이터 내보내기 ==========
-  ipcMain.handle(IpcRendererSend.ExportDebugData, exportDebugDataHandler);
+  registerIpc(ipcMain, IpcRendererSend.ExportDebugData, exportDebugDataHandler);
 
   // ========== 게임 목록 내보내기 ==========
-  ipcMain.handle(IpcRendererSend.ExportGameList, exportGameListHandler);
-  ipcMain.handle(
+  registerIpc(ipcMain, IpcRendererSend.ExportGameList, exportGameListHandler);
+  registerIpc(
+    ipcMain,
     IpcRendererSend.GetGameExportPreview,
     getGameExportPreviewHandler,
   );
 
   // ========== 목록 대조 ==========
-  ipcMain.handle(IpcRendererSend.CheckGameList, checkGameListHandler);
-  ipcMain.handle(
+  registerIpc(ipcMain, IpcRendererSend.CheckGameList, checkGameListHandler);
+  registerIpc(
+    ipcMain,
     IpcRendererSend.FetchListCheckPreview,
     fetchListCheckPreviewHandler,
   );
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.FetchListCheckImage,
     fetchListCheckImageHandler,
   );
 
   // ========== GitHub 이슈 열기 ==========
-  ipcMain.handle(IpcRendererSend.OpenGitHubIssue, openGitHubIssueHandler);
+  registerIpc(ipcMain, IpcRendererSend.OpenGitHubIssue, openGitHubIssueHandler);
 
   // ========== 버그 제보·건의 ==========
-  ipcMain.handle(IpcRendererSend.SubmitFeedback, submitFeedbackHandler);
+  registerIpc(ipcMain, IpcRendererSend.SubmitFeedback, submitFeedbackHandler);
 
   // ========== AI 연동(MCP 서버) ==========
-  ipcMain.handle(IpcRendererSend.GetMcpStatus, getMcpStatusHandler);
+  registerIpc(ipcMain, IpcRendererSend.GetMcpStatus, getMcpStatusHandler);
 
   // ========== 치트 플러그인 관련 ==========
   registerCheatHandlers();

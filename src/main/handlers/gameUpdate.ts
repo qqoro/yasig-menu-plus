@@ -10,7 +10,7 @@ import { getOrCreateUserGameData } from "../services/user-game-data.js";
 import { copyImage, downloadImage } from "../utils/downloader.js";
 import { requireGame } from "../utils/require-game.js";
 import { validateUrl } from "../utils/validator.js";
-import { wrapIpcHandler } from "../utils/ipc-wrapper.js";
+import { registerIpc, wrapIpcHandler } from "../utils/ipc-wrapper.js";
 import { createLogger } from "../utils/logger.js";
 import { deleteImageFileIfUnused } from "./gameImages.js";
 
@@ -326,7 +326,8 @@ export async function hideThumbnail(path: string): Promise<void> {
  */
 export function registerHandlers(): void {
   // 메타데이터 수정
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.UpdateGameMetadata,
     wrapIpcHandler("updateGameMetadata", async (_event, { path, metadata }) => {
       await updateGameMetadata(path, metadata);
@@ -338,7 +339,8 @@ export function registerHandlers(): void {
   );
 
   // 별점 수정
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.UpdateRating,
     wrapIpcHandler("updateRating", async (_event, { path, rating }) => {
       await updateRating(path, rating);
@@ -348,7 +350,8 @@ export function registerHandlers(): void {
   );
 
   // 제작사 관리
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.AddMaker,
     wrapIpcHandler("addMaker", async (_event, { path, name }) => {
       await addMaker(path, name);
@@ -357,7 +360,8 @@ export function registerHandlers(): void {
     }),
   );
 
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.RemoveMaker,
     wrapIpcHandler("removeMaker", async (_event, { path, name }) => {
       await removeMaker(path, name);
@@ -367,7 +371,8 @@ export function registerHandlers(): void {
   );
 
   // 카테고리 관리
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.AddCategory,
     wrapIpcHandler("addCategory", async (_event, { path, name }) => {
       await addCategory(path, name);
@@ -376,7 +381,8 @@ export function registerHandlers(): void {
     }),
   );
 
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.RemoveCategory,
     wrapIpcHandler("removeCategory", async (_event, { path, name }) => {
       await removeCategory(path, name);
@@ -386,7 +392,8 @@ export function registerHandlers(): void {
   );
 
   // 태그 관리
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.AddTag,
     wrapIpcHandler("addTag", async (_event, { path, name }) => {
       await addTag(path, name);
@@ -395,7 +402,8 @@ export function registerHandlers(): void {
     }),
   );
 
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.RemoveTag,
     wrapIpcHandler("removeTag", async (_event, { path, name }) => {
       await removeTag(path, name);
@@ -405,7 +413,8 @@ export function registerHandlers(): void {
   );
 
   // 썸네일 관리
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.SetThumbnailFromUrl,
     wrapIpcHandler("setThumbnailFromUrl", async (_event, { path, url }) => {
       const thumbnailPath = await setThumbnailFromUrl(path, url);
@@ -414,7 +423,8 @@ export function registerHandlers(): void {
     }),
   );
 
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.SetThumbnailFromFile,
     wrapIpcHandler(
       "setThumbnailFromFile",
@@ -426,7 +436,8 @@ export function registerHandlers(): void {
     ),
   );
 
-  ipcMain.handle(
+  registerIpc(
+    ipcMain,
     IpcRendererSend.HideThumbnail,
     wrapIpcHandler("hideThumbnail", async (_event, { path }) => {
       await hideThumbnail(path);

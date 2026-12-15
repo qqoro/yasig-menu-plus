@@ -13,18 +13,20 @@ const log = createLogger("IPC");
  */
 const SLOW_HANDLER_MS = 3000;
 
-export function wrapIpcHandler<TArgs, TReturn>(
-  channel: string,
-  handler: (
+/** 이미 감싼 핸들러 표시 (registerIpc가 두 번 감싸 오류 로그가 중복되지 않게) */
+const WRAPPED = Symbol("ipcWrapped");
+
+type IpcListener = (event: Electron.IpcMainInvokeEvent, ...args: any[]) => any;
+
+function withLogging<T extends IpcListener>(channel: string, handler: T): T {
+  const wrapped = async (
     event: Electron.IpcMainInvokeEvent,
-    args: TArgs,
-  ) => Promise<TReturn> | TReturn,
-): (event: Electron.IpcMainInvokeEvent, args: TArgs) => Promise<TReturn> {
-  return async (event, args) => {
+    ...args: unknown[]
+  ) => {
     const startedAt = Date.now();
 
     try {
-      const result = await handler(event, args);
+      const result = await handler(event, ...args);
 
       // 호출 단위 로그는 남기지 않는다. detectRpgMaker처럼 화면에 보이는 게임
       // 수만큼 호출되는 채널이 있어 debug 레벨을 통째로 못 쓰게 만든다.
@@ -41,4 +43,38 @@ export function wrapIpcHandler<TArgs, TReturn>(
       throw error;
     }
   };
+  Object.defineProperty(wrapped, WRAPPED, { value: true });
+  return wrapped as unknown as T;
+}
+
+export function wrapIpcHandler<TArgs, TReturn>(
+  channel: string,
+  handler: (
+    event: Electron.IpcMainInvokeEvent,
+    args: TArgs,
+  ) => Promise<TReturn> | TReturn,
+): (event: Electron.IpcMainInvokeEvent, args: TArgs) => Promise<TReturn> {
+  return withLogging(channel, handler) as (
+    event: Electron.IpcMainInvokeEvent,
+    args: TArgs,
+  ) => Promise<TReturn>;
+}
+
+/**
+ * invoke 핸들러 등록. 아직 wrapIpcHandler로 감싸지 않은 핸들러는 여기서 감싼다.
+ *
+ * electron을 직접 import하지 않고 ipcMain을 받는다 (electron을 모킹하지 않는 테스트에서도 이 모듈을 불러올 수 있게).
+ */
+export function registerIpc(
+  ipc: { handle: (channel: string, listener: IpcListener) => void },
+  channel: string,
+  listener: IpcListener,
+): void {
+  const alreadyWrapped = (listener as unknown as Record<symbol, unknown>)[
+    WRAPPED
+  ];
+  ipc.handle(
+    channel,
+    alreadyWrapped ? listener : withLogging(channel, listener),
+  );
 }

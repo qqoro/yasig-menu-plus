@@ -2,6 +2,7 @@
  * 게임 상세 정보 조회 핸들러
  */
 
+import { registerIpc } from "../utils/ipc-wrapper.js";
 import { ipcMain } from "electron";
 import { getCollectorUrl } from "../collectors/registry.js";
 import { db } from "../db/db-manager.js";
@@ -118,13 +119,17 @@ export async function getGameDetail(
  * 핸들러 등록
  */
 export function registerHandlers(): void {
-  ipcMain.handle(IpcRendererSend.GetGameDetail, async (_event, { path }) => {
-    try {
-      const game = await getGameDetail(path);
-      return { game };
-    } catch (error) {
-      log.error("게임 상세 정보 조회 실패:", error);
-      return { game: null };
-    }
-  });
+  registerIpc(
+    ipcMain,
+    IpcRendererSend.GetGameDetail,
+    async (_event, { path }) => {
+      try {
+        const game = await getGameDetail(path);
+        return { game };
+      } catch (error) {
+        log.error("게임 상세 정보 조회 실패:", error);
+        return { game: null };
+      }
+    },
+  );
 }
