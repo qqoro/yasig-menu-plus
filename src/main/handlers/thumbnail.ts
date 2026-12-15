@@ -10,11 +10,23 @@ import {
   optimizeImage,
 } from "../utils/downloader.js";
 import { toAbsolutePath, toRelativePath } from "../utils/image-path.js";
+import { isJobRunning } from "../services/job-registry.js";
 import { requireGame } from "../utils/require-game.js";
 import { createLogger } from "../utils/logger.js";
+import { isSingleCollectRunning } from "./collector.js";
 import { deleteImageFileIfUnused } from "./gameImages.js";
 
 const log = createLogger("Thumbnail");
+
+/** thumbnails 폴더는 첫 다운로드 때 생기므로, 없으면 빈 폴더로 본다 */
+async function readThumbnailDir(dir: string): Promise<string[]> {
+  try {
+    return await readdir(dir);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+}
 
 /**
  * 썸네일 다운로드 핸들러
@@ -75,10 +87,17 @@ export async function cleanUnusedThumbnailsHandler(
   _event: IpcMainInvokeEvent,
   _payload: IpcRendererEventMap["cleanUnusedThumbnails"],
 ): Promise<IpcMainEventMap["unusedThumbnailsCleaned"]> {
+  // 수집은 이미지 파일을 먼저 쓰고 DB는 나중에 커밋해, 미커밋 파일이 '미참조'로 지워진다
+  if (isJobRunning() || isSingleCollectRunning()) {
+    throw new Error(
+      "정보 수집이 진행 중입니다. 수집이 끝난 뒤 다시 시도해 주세요.",
+    );
+  }
+
   const thumbnailDir = getThumbnailDir();
 
   // 1. thumbnails 폴더의 모든 파일 가져오기
-  const files = await readdir(thumbnailDir);
+  const files = await readThumbnailDir(thumbnailDir);
 
   // 2. DB에서 사용 중인 썸네일 경로 가져오기
   const gameThumbnails = await db("games")
@@ -254,7 +273,7 @@ export async function convertImagesToWebpHandler(
   _payload: IpcRendererEventMap["convertImagesToWebp"],
 ): Promise<IpcMainEventMap["imagesConvertedToWebp"]> {
   const thumbnailDir = getThumbnailDir();
-  const files = await readdir(thumbnailDir);
+  const files = await readThumbnailDir(thumbnailDir);
 
   // 변환 대상 파일 필터링 (jpg, jpeg, png, bmp)
   const targetExtensions = [".jpg", ".jpeg", ".png", ".bmp"];

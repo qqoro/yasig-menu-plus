@@ -44,6 +44,8 @@ export async function updateGameMetadata(
 
   if (metadata.translatedTitle !== undefined) {
     updates.translatedTitle = metadata.translatedTitle;
+    // 직접 고친 번역은 재수집으로 제목이 바뀌어도 지우지 않도록 자동 번역과 구분한다
+    updates.translationSource = metadata.translatedTitle ? "manual" : null;
   }
 
   if (metadata.publishDate !== undefined) {

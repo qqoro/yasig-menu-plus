@@ -215,4 +215,56 @@ describe("saveInfo", () => {
     expect(game?.isLoadedInfo).toBeTruthy();
     expect(await imagePaths()).toEqual(["img_0.webp"]);
   });
+
+  describe("제목이 바뀔 때 번역 제목", () => {
+    const translated = {
+      translatedTitle: "폴더명 번역",
+      translatedAt: new Date("2026-01-01T00:00:00Z"),
+    };
+
+    async function seedTranslated(source: string) {
+      await truncateAll(testDb);
+      await seedGame(testDb, {
+        path: GAME,
+        title: "game-folder",
+        translationSource: source,
+        ...translated,
+      });
+    }
+
+    it("자동 번역이면 비워서 새 제목으로 다시 번역되게 한다", async () => {
+      await seedTranslated("google");
+
+      await saveInfo(GAME, emptyResult({ title: "정식 제목" }));
+
+      const game = await testDb("games").where({ path: GAME }).first();
+      expect(game?.title).toBe("정식 제목");
+      expect(game?.translatedTitle).toBeNull();
+      expect(game?.translationSource).toBeNull();
+      expect(game?.translatedAt).toBeNull();
+    });
+
+    it("수동 번역은 유지한다", async () => {
+      await seedTranslated("manual");
+
+      await saveInfo(GAME, emptyResult({ title: "정식 제목" }));
+
+      const game = await testDb("games").where({ path: GAME }).first();
+      expect(game?.translatedTitle).toBe("폴더명 번역");
+      expect(game?.translationSource).toBe("manual");
+    });
+
+    it.each([
+      { label: "제목이 같으면", title: "game-folder" },
+      { label: "제목을 못 받으면", title: null },
+    ])("$label 자동 번역도 유지한다", async ({ title }) => {
+      await seedTranslated("google");
+
+      await saveInfo(GAME, emptyResult({ title }));
+
+      const game = await testDb("games").where({ path: GAME }).first();
+      expect(game?.translatedTitle).toBe("폴더명 번역");
+      expect(game?.translationSource).toBe("google");
+    });
+  });
 });

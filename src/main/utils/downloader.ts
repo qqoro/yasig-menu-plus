@@ -109,12 +109,19 @@ export async function downloadImage(
   return toRelativePath(filePath) ?? filePath;
 }
 
+const MAX_REDIRECTS = 5;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
 /**
  * URL에서 이미지 원본 바이트를 받아온다 (저장하지 않음)
  * @param url 이미지 URL (http/https)
  */
 export function fetchImageBuffer(url: string): Promise<Buffer> {
-  // URL 검증
+  return getImageBuffer(url, MAX_REDIRECTS);
+}
+
+function getImageBuffer(url: string, redirectsLeft: number): Promise<Buffer> {
+  // URL 검증 (리다이렉트 대상도 다시 검증된다)
   validateUrl(url);
 
   return new Promise((resolve, reject) => {
@@ -128,7 +135,22 @@ export function fetchImageBuffer(url: string): Promise<Buffer> {
       url,
       { headers: { Referer: referer } },
       (response: IncomingMessage) => {
-        if (response.statusCode !== 200) {
+        const status = response.statusCode ?? 0;
+        if (status !== 200) {
+          // 본문을 비워야 소켓이 타임아웃까지 남지 않는다
+          response.resume();
+          const location = response.headers.location;
+          if (REDIRECT_STATUSES.has(status) && location) {
+            if (redirectsLeft <= 0) {
+              reject(new Error("다운로드 실패: 리다이렉트가 너무 많습니다"));
+              return;
+            }
+            getImageBuffer(new URL(location, url).href, redirectsLeft - 1).then(
+              resolve,
+              reject,
+            );
+            return;
+          }
           reject(new Error(`다운로드 실패: ${response.statusCode}`));
           return;
         }

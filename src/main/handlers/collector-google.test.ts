@@ -177,13 +177,26 @@ function createFakeBrowser(userAgent: string, isBlocked: () => boolean) {
     };
   };
 
-  return {
+  const disconnectedListeners: (() => void)[] = [];
+  const browser = {
     requests,
     newPage,
     userAgent: async () => userAgent,
     close: async () => {},
     connected: true,
+    on: (eventName: string, listener: () => void) => {
+      if (eventName === "disconnected") disconnectedListeners.push(listener);
+    },
+    /** Chrome 크래시·창 닫기 */
+    crash: () => {
+      browser.connected = false;
+      browser.newPage = async () => {
+        throw new Error("Protocol error: Connection closed.");
+      };
+      for (const listener of disconnectedListeners) listener();
+    },
   };
+  return browser;
 }
 
 const EMPTY_INFO = {
@@ -574,6 +587,68 @@ describe("Google 검색 흐름", () => {
         expect(options.ignoreDefaultArgs).toEqual(["--enable-automation"]);
       }
     });
+  });
+
+  describe("단일 게임 수집 진행 상태", () => {
+    it("수집이 끝날 때까지 진행 중으로 보고, 실패해도 해제한다", async () => {
+      let finish!: () => void;
+      harness.findCollector.mockResolvedValue({
+        collector: {
+          name: "TestSite",
+          getId: async () => "RJ000001",
+          fetchInfo: () =>
+            new Promise((_, reject) => {
+              finish = () => reject(new Error("응답 오류 503"));
+            }),
+        },
+        id: "RJ000001",
+      });
+
+      expect(handlers.isSingleCollectRunning()).toBe(false);
+      const running = handlers.runCollectorHandler(event, {
+        gamePath: "/games/alpha",
+      });
+      await until(() => finish !== undefined);
+      expect(handlers.isSingleCollectRunning()).toBe(true);
+
+      finish();
+      expect(await running).toMatchObject({ success: false });
+      expect(handlers.isSingleCollectRunning()).toBe(false);
+    });
+  });
+
+  describe("Chrome 재시작", () => {
+    it.each([
+      { label: "disconnected 이벤트", notify: true },
+      { label: "connected=false만", notify: false },
+    ])(
+      "Chrome이 죽으면 다음 검색에서 새로 띄운다 ($label)",
+      async ({ notify }) => {
+        useGooglePrimary("alpha-folder");
+        await handlers.runCollectorHandler(event, {
+          gamePath: "/games/alpha",
+        });
+
+        const crashed = harness.headlessBrowser;
+        if (notify) {
+          crashed.crash();
+        } else {
+          crashed.connected = false;
+          crashed.newPage = async () => {
+            throw new Error("Protocol error: Connection closed.");
+          };
+        }
+        harness.headlessBrowser = createFakeBrowser(HEADLESS_UA, () => false);
+
+        const result = await handlers.runCollectorHandler(event, {
+          gamePath: "/games/beta",
+        });
+
+        expect(result).toMatchObject({ success: true });
+        expect(harness.launchOptions).toHaveLength(2);
+        expect(harness.headlessBrowser.requests).toHaveLength(1);
+      },
+    );
   });
 
   describe("헤드리스 UA", () => {

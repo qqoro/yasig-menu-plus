@@ -1,4 +1,4 @@
-import dayjs from "dayjs";
+import { parsePublishDate } from "./parse-publish-date.js";
 import { parse } from "node-html-parser";
 import { extractCienId } from "../lib/external-id.js";
 import { Collector, type CollectorResult } from "./registry.js";
@@ -11,9 +11,14 @@ export const CienCollector: Collector = {
     const [creatorId, articleId] = id
       .split("-")
       .map((s) => s.replace(/^0+/, ""));
-    const html = await politeFetch(
+    const res = await politeFetch(
       `https://ci-en.net/creator/${creatorId}/article/${articleId}`,
-    ).then((res) => res.text());
+    );
+    // 오류 페이지를 파싱하면 빈 결과가 '수집 완료'로 저장된다
+    if (!res.ok) {
+      throw new Error(`Ci-en 응답 오류 ${res.status}: ${id}`);
+    }
+    const html = await res.text();
 
     const body = parse(html, {
       blockTextElements: {
@@ -26,6 +31,8 @@ export const CienCollector: Collector = {
 
     // 게시물 찾기
     const article = body.getElementById(`article-${articleId}`);
+    // 연령 확인·삭제된 글 등 게시물이 없는 응답
+    if (!article) return undefined;
 
     // 모든 이미지 수집 (vue-l-image 태그의 src 또는 data-actual 속성)
     const vueImages = article?.querySelectorAll("vue-l-image") ?? [];
@@ -46,8 +53,7 @@ export const CienCollector: Collector = {
     // 발매일 수집
     const publishDateString =
       article?.parentNode?.parentNode?.querySelector(".e-date")?.innerText;
-    const date = dayjs(publishDateString);
-    const publishDate = date.isValid() ? date.toDate() : null;
+    const publishDate = parsePublishDate(publishDateString);
 
     // 제작사 수집
     const makerName =

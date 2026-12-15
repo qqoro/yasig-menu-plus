@@ -182,8 +182,11 @@ async function handleCleanUnusedThumbnails(): Promise<void> {
     toast.success(
       `${result.deletedCount}개의 사용하지 않는 썸네일이 삭제되었습니다.`,
     );
-  } catch {
-    toast.error("삭제에 실패했습니다.");
+  } catch (error) {
+    // 단일 게임 수집 중이면 메인이 거부한 사유를 보여준다
+    toast.error("삭제에 실패했습니다.", {
+      description: String(error).replace(/^.*Error: /, ""),
+    });
   }
 }
 
@@ -442,7 +445,7 @@ async function handleOpenDataFolder(): Promise<void> {
             </div>
             <Button
               @click="handleCleanUnusedThumbnails"
-              :disabled="cleanThumbnailsMutation.isPending.value"
+              :disabled="isJobBusy || cleanThumbnailsMutation.isPending.value"
               variant="outline"
               class="mt-2 w-full"
             >

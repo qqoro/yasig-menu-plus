@@ -48,54 +48,93 @@ export function resolveStoreTags(
 }
 
 /**
+ * steam-user는 끊긴 상태의 요청을 조용히 버리고 getProductInfo 기본 타임아웃이 60분이라,
+ * 직접 시간 제한을 두지 않으면 수집 작업이 '실행 중'에 묶인다
+ */
+export const STEAM_TIMEOUT_MS = 30_000;
+
+/**
  * SteamUser 클라이언트 (재사용을 위한 싱글톤)
  */
 let steamClient: SteamUser | null = null;
-let isLoggingIn = false;
-let loginPromise: Promise<void> | null = null;
+let loginPromise: Promise<SteamUser> | null = null;
+
+/** 클라이언트를 버린다. 다음 호출이 새로 접속한다 */
+function discardClient(client: SteamUser): void {
+  if (steamClient === client) steamClient = null;
+  client.removeAllListeners();
+  // 리스너 없는 error 이벤트는 프로세스 예외가 되므로 빈 리스너를 남긴다
+  client.on("error", () => {});
+  try {
+    client.logOff();
+  } catch {
+    // 이미 끊긴 클라이언트
+  }
+}
+
+function withTimeout<T>(
+  promise: Promise<T>,
+  label: string,
+  onTimeout: () => void,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      onTimeout();
+      reject(new Error(`Steam ${label} 시간 초과 (${STEAM_TIMEOUT_MS}ms)`));
+    }, STEAM_TIMEOUT_MS);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
 
 /**
  * SteamUser 클라이언트 초기화 (익명 로그인)
  */
-async function getSteamClient(): Promise<SteamUser> {
-  // 이미 초기화된 클라이언트 반환
-  if (steamClient) {
-    return steamClient;
-  }
+function getSteamClient(): Promise<SteamUser> {
+  if (steamClient) return Promise.resolve(steamClient);
+  if (loginPromise) return loginPromise;
 
-  // 로그인 진행 중이면 대기
-  if (isLoggingIn && loginPromise) {
-    await loginPromise;
-    if (steamClient) return steamClient;
-  }
+  const client = new SteamUser({
+    enablePicsCache: true, // PIC 캐시 활성화
+  });
 
-  // 새 클라이언트 생성 및 로그인
-  isLoggingIn = true;
-  loginPromise = new Promise((resolve, reject) => {
-    const client = new SteamUser({
-      enablePicsCache: true, // PIC 캐시 활성화
-    });
-
+  const login = new Promise<SteamUser>((resolve, reject) => {
     client.on("loggedOn", () => {
       log.info("익명 로그인 성공");
       steamClient = client;
-      isLoggingIn = false;
-      resolve();
+      resolve(client);
     });
 
     client.on("error", (err) => {
-      log.error("로그인 에러:", err);
-      steamClient = null;
-      isLoggingIn = false;
+      log.error("Steam 연결 에러:", err);
+      discardClient(client);
       reject(err);
     });
 
-    // 익명 로그인
+    // 자동 재접속 중에도 요청이 버려지므로 캐시에서 빼고 새로 접속하게 한다
+    client.on("disconnected", () => {
+      log.warn("Steam 연결 끊김, 클라이언트 폐기");
+      discardClient(client);
+      reject(new Error("Steam 연결 끊김"));
+    });
+
     client.logOn({ anonymous: true });
   });
 
-  await loginPromise;
-  return steamClient!;
+  loginPromise = withTimeout(login, "로그인", () =>
+    discardClient(client),
+  ).finally(() => {
+    loginPromise = null;
+  });
+  return loginPromise;
+}
+
+/** 시간 제한을 둔 앱 정보 조회. 시간 초과면 클라이언트를 버린다 */
+async function getProductInfo(appId: number) {
+  const client = await getSteamClient();
+  return withTimeout(client.getProductInfo([appId], [], true), "앱 정보", () =>
+    discardClient(client),
+  );
 }
 
 /**
@@ -138,9 +177,8 @@ export const SteamCollector: Collector = {
     let publishDate: Date | null = null;
 
     try {
-      const client = await getSteamClient();
       const appId = Number.parseInt(id);
-      const result = await client.getProductInfo([appId], [], true);
+      const result = await getProductInfo(appId);
       const appInfo = result.apps[appId];
 
       if (appInfo?.appinfo) {

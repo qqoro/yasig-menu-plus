@@ -93,10 +93,11 @@ const IGNORED_CHROME_DEFAULT_ARGS = ["--enable-automation"];
  * Puppeteer browser 초기화 (Chrome 설치 경로 자동 검색)
  */
 async function initBrowser() {
-  // 이미 초기화된 인스턴스 반환
-  if (browserInstance) {
+  // Chrome이 죽은 뒤의 캐시는 newPage마다 실패하므로 다시 띄운다
+  if (browserInstance?.connected) {
     return browserInstance;
   }
+  browserInstance = null;
 
   // 이미 초기화 진행 중이면 같은 Promise 반환 (race condition 방지)
   if (initPromise) {
@@ -114,6 +115,9 @@ async function initBrowser() {
           executablePath: chromePath,
           args: CHROME_ARGS,
           ignoreDefaultArgs: IGNORED_CHROME_DEFAULT_ARGS,
+        });
+        browser.on("disconnected", () => {
+          if (browserInstance === browser) browserInstance = null;
         });
         browserInstance = browser;
         return browser;
@@ -716,11 +720,33 @@ async function runGoogleFallback(
   }
 }
 
+/** job-registry를 거치지 않는 단일 게임 수집의 진행 수 */
+let activeSingleCollects = 0;
+
+/**
+ * 단일 게임 수집이 진행 중인지.
+ * 수집은 이미지 파일을 먼저 쓰고 DB는 나중에 커밋해, 그 사이 썸네일 정리가 돌면 새 파일이 지워진다
+ */
+export function isSingleCollectRunning(): boolean {
+  return activeSingleCollects > 0;
+}
+
 /**
  * 단일 게임 컬렉터 실행
  */
 export async function runCollectorHandler(
   _event: IpcMainInvokeEvent,
+  payload: IpcRendererEventMap["runCollector"],
+): Promise<IpcMainEventMap["collectorDone"]> {
+  activeSingleCollects++;
+  try {
+    return await collectSingleGame(payload);
+  } finally {
+    activeSingleCollects--;
+  }
+}
+
+async function collectSingleGame(
   payload: IpcRendererEventMap["runCollector"],
 ): Promise<IpcMainEventMap["collectorDone"]> {
   const { gamePath, force } = payload;

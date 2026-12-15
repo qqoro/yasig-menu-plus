@@ -270,7 +270,13 @@ defineExpose({ resetState });
         v-if="game?.translationSource"
         class="text-muted-foreground/70 ml-1 text-xs"
       >
-        ({{ game.translationSource === "ollama" ? "Ollama" : "Google" }})
+        ({{
+          game.translationSource === "ollama"
+            ? "Ollama"
+            : game.translationSource === "manual"
+              ? "직접 입력"
+              : "Google"
+        }})
       </span>
     </label>
     <div v-if="isEditingTranslatedTitle" class="mt-1 flex gap-2">

@@ -79,6 +79,15 @@ vi.mock("../utils/validator.js", () => ({
   validateUrl: vi.fn(),
 }));
 
+// 수집 진행 상태 (COL-6: 수집 중 정리 거부)
+const collecting = vi.hoisted(() => ({ job: false, single: false }));
+vi.mock("../services/job-registry.js", () => ({
+  isJobRunning: () => collecting.job,
+}));
+vi.mock("./collector.js", () => ({
+  isSingleCollectRunning: () => collecting.single,
+}));
+
 // 모킹된 모듈 import
 import { readdir, stat, unlink, readFile, writeFile } from "node:fs/promises";
 import { copyImage, optimizeImage } from "../utils/downloader.js";
@@ -110,12 +119,54 @@ afterAll(async () => {
 beforeEach(async () => {
   await truncateAll(db);
   vi.clearAllMocks();
+  collecting.job = false;
+  collecting.single = false;
 });
+
+const enoent = () =>
+  Object.assign(new Error("ENOENT: no such file or directory"), {
+    code: "ENOENT",
+  });
 
 // ============================================
 // cleanUnusedThumbnailsHandler 테스트
 // ============================================
 describe("cleanUnusedThumbnailsHandler", () => {
+  it.each([
+    { label: "백그라운드 작업", job: true, single: false },
+    { label: "단일 게임 수집", job: false, single: true },
+  ])(
+    "$label 중이면 아무 파일도 지우지 않고 거부한다",
+    async ({ job, single }) => {
+      collecting.job = job;
+      collecting.single = single;
+      mockReaddir.mockResolvedValue(["uncommitted.webp"] as any);
+
+      await expect(
+        cleanUnusedThumbnailsHandler({} as any, undefined),
+      ).rejects.toThrow("정보 수집이 진행 중");
+      expect(mockUnlink).not.toHaveBeenCalled();
+    },
+  );
+
+  it("thumbnails 폴더가 아직 없으면 0건 반환", async () => {
+    mockReaddir.mockRejectedValue(enoent());
+
+    const result = await cleanUnusedThumbnailsHandler({} as any, undefined);
+
+    expect(result).toEqual({ deletedCount: 0, freedSpace: 0 });
+  });
+
+  it("ENOENT 외의 읽기 오류는 그대로 던진다", async () => {
+    mockReaddir.mockRejectedValue(
+      Object.assign(new Error("EACCES"), { code: "EACCES" }),
+    );
+
+    await expect(
+      cleanUnusedThumbnailsHandler({} as any, undefined),
+    ).rejects.toThrow("EACCES");
+  });
+
   it("DB에 참조가 없는 고아 파일을 삭제한다", async () => {
     // 게임 1개에 썸네일 설정
     await seedGame(db, { path: "/games/game1", thumbnail: "used.webp" });
@@ -446,6 +497,19 @@ describe("migrateThumbnailsHandler", () => {
 // convertImagesToWebpHandler 테스트
 // ============================================
 describe("convertImagesToWebpHandler", () => {
+  it("thumbnails 폴더가 아직 없으면 0건 반환", async () => {
+    mockReaddir.mockRejectedValue(enoent());
+
+    const result = await convertImagesToWebpHandler({} as any, undefined);
+
+    expect(result).toEqual({
+      total: 0,
+      converted: 0,
+      failed: 0,
+      freedBytes: 0,
+    });
+  });
+
   it("jpg/png 파일을 WebP로 변환하고 DB 경로를 업데이트한다", async () => {
     await seedGame(db, {
       path: "/games/game1",

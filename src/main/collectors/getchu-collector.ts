@@ -1,4 +1,4 @@
-import dayjs from "dayjs";
+import { parsePublishDate } from "./parse-publish-date.js";
 import { createRequire } from "module";
 import { parse } from "node-html-parser";
 import { extractGetchuId } from "../lib/external-id.js";
@@ -23,6 +23,10 @@ export const GetchuCollector: Collector = {
         cookie: "getchu_adalt_flag=getchu.com",
       },
     });
+    // 오류 페이지를 파싱하면 빈 결과가 '수집 완료'로 저장된다
+    if (!response.ok) {
+      throw new Error(`Getchu 응답 오류 ${response.status}: ${id}`);
+    }
 
     const html = iconv.decode(
       Buffer.from(await response.arrayBuffer()),
@@ -41,6 +45,8 @@ export const GetchuCollector: Collector = {
     // 작품 정보란 찾기
     const softTable = body.getElementById("soft_table");
     const softTitle = body.getElementById("soft-title");
+    // 연령 확인 등 작품 페이지가 아닌 응답
+    if (!softTable && !softTitle) return undefined;
     const softInfoRows = softTable
       ? softTable.children[1].querySelector("table")?.children
       : softTitle?.parentNode?.parentNode?.parentNode?.children;
@@ -74,8 +80,9 @@ export const GetchuCollector: Collector = {
     const publishDateRow = softInfoRows?.filter((e) =>
       e.textContent.trim().startsWith("発売日："),
     )[0];
-    const date = dayjs(publishDateRow?.children[1].textContent.trim());
-    const publishDate = date.isValid() ? date.toDate() : null;
+    const publishDate = parsePublishDate(
+      publishDateRow?.children[1]?.textContent,
+    );
 
     // 제작사 수집
     const makerRow = softInfoRows?.filter(

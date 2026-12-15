@@ -148,6 +148,26 @@ describe("updateGameMetadata", () => {
     const game = await db("games").where("path", "/games/d").first();
     expect(game!.isLoadedInfo).toBeTruthy();
   });
+
+  it("번역 제목을 직접 고치면 출처가 manual이 되고, 비우면 출처도 비움", async () => {
+    await seedGame(db, {
+      path: "/games/e",
+      translatedTitle: "자동 번역",
+      translationSource: "google",
+    });
+
+    await updateGameMetadata("/games/e", { translatedTitle: "직접 고친 번역" });
+    expect(await db("games").where("path", "/games/e").first()).toMatchObject({
+      translatedTitle: "직접 고친 번역",
+      translationSource: "manual",
+    });
+
+    await updateGameMetadata("/games/e", { translatedTitle: null });
+    expect(await db("games").where("path", "/games/e").first()).toMatchObject({
+      translatedTitle: null,
+      translationSource: null,
+    });
+  });
 });
 
 // ========== updateRating ==========

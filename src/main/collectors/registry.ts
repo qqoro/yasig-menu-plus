@@ -3,6 +3,7 @@ import { db } from "../db/db-manager.js";
 import { extractExternalIdFromPath } from "../lib/external-id.js";
 import { createLogger } from "../utils/logger.js";
 import { getEnableGoogleCollector } from "../store.js";
+import type { TranslationResult } from "../services/translator.js";
 import { updateUserGameDataExternalKey } from "../services/user-game-data.js";
 import { deleteImage, downloadImage } from "../utils/downloader.js";
 import { toAbsolutePath } from "../utils/image-path.js";
@@ -16,6 +17,9 @@ import { SteamCollector } from "./steam-collector.js";
 import { VndbCollector } from "./vndb-collector.js";
 
 const log = createLogger("Registry");
+
+/** 자동 번역기가 남기는 translationSource 값 */
+const AUTO_TRANSLATION_SOURCE: TranslationResult["source"] = "google";
 
 /**
  * 컬렉터가 수집한 정보의 결과 타입
@@ -123,8 +127,14 @@ export async function saveInfo(path: string, info: CollectorResult) {
 
   const existingGame = await db("games")
     .where({ path })
-    .select("thumbnail")
+    .select("thumbnail", "title", "translationSource")
     .first();
+  // 자동 번역은 옛 제목(폴더명 등)의 번역이라 비워서 다시 번역되게 한다. 수동 번역은 둔다
+  const clearAutoTranslation =
+    !!title &&
+    !!existingGame &&
+    title !== existingGame.title &&
+    existingGame.translationSource === AUTO_TRANSLATION_SOURCE;
   const existingImagePaths: string[] = (
     await db("gameImages").where({ game_path: path }).select("path")
   ).map((image: { path: string }) => image.path);
@@ -183,6 +193,11 @@ export async function saveInfo(path: string, info: CollectorResult) {
         provider: provider ?? undefined,
         thumbnail: thumbnailPath ?? undefined,
         isLoadedInfo: true,
+        ...(clearAutoTranslation && {
+          translatedTitle: null,
+          translationSource: null,
+          translatedAt: null,
+        }),
       })
       .where({ path });
 

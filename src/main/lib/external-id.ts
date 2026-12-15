@@ -90,10 +90,10 @@ function lastSegment(text: string): string {
   return text.split(/[\\/]/).pop() ?? "";
 }
 
-/** DLsite 코드 (RJ01234567) — 구분자는 빼고 접두어+숫자로 반환, 대소문자는 원문 유지 */
+/** DLsite 코드 (RJ01234567) — 구분자는 빼고 접두어+숫자로 반환. DLsite API가 소문자 코드에 빈 응답을 주므로 대문자로 정규화 */
 export function extractDlsiteId(text: string): string | undefined {
   const match = DLSITE_CODE.exec(text);
-  return match ? `${match[1]}${match[2]}` : undefined;
+  return match ? `${match[1].toUpperCase()}${match[2]}` : undefined;
 }
 
 /** Steam 앱 ID (ST1145360, steam_1145360, 상점 URL) */
