@@ -8,6 +8,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/vue-query";
 import { computed, type Ref } from "vue";
 import { toast } from "vue-sonner";
+import { ipcErrorMessage } from "../lib/ipc-error";
 import { queryKeys } from "../queryKeys";
 
 interface RpgMakerDetection {
@@ -45,7 +46,7 @@ export function usePlayGameWithCheat() {
       queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
     },
     onError: (error: Error) => {
-      toast.error(error.message || "치트 모드 실행에 실패했습니다.");
+      toast.error(ipcErrorMessage(error) || "치트 모드 실행에 실패했습니다.");
     },
   });
 }

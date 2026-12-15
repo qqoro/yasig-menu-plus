@@ -55,10 +55,24 @@ vi.mock("../db/db-manager.js", () => ({
   },
 }));
 
-// spawn 모킹: 매 호출마다 새 EventEmitter를 반환
+// spawn 모킹: 실제 Node처럼 반환 뒤 비동기로 spawn(또는 spawnError가 있으면 error) 이벤트를 보낸다.
+// 마이크로태스크라 가짜 타이머의 영향을 받지 않는다.
 const spawnMock = vi.fn();
 vi.mock("child_process", () => ({
-  spawn: (...args: unknown[]) => spawnMock(...args),
+  spawn: (...args: unknown[]) => {
+    const proc = spawnMock(...args);
+    void Promise.resolve().then(() => {
+      if (proc.spawnError) proc.emit("error", proc.spawnError);
+      else proc.emit("spawn");
+    });
+    return proc;
+  },
+}));
+
+// 치트 복원 모킹 (endSession에서 dynamic import)
+const cheatRestoreMock = vi.hoisted(() => vi.fn(async () => true));
+vi.mock("./cheat-injector.js", () => ({
+  cheatInjector: { restore: cheatRestoreMock },
 }));
 
 // broadcast 모킹: 실행 중 목록 알림을 기록
@@ -94,11 +108,23 @@ afterAll(async () => {
 
 // ========== 유틸 ==========
 
-/** spawn 모킹이 반환할 가짜 ChildProcess를 생성한다 */
-function createMockProcess(): EventEmitter & { pid: number } {
-  const proc = new EventEmitter() as EventEmitter & { pid: number };
+type MockProcess = EventEmitter & {
+  pid: number;
+  unref: ReturnType<typeof vi.fn>;
+  spawnError?: Error;
+};
+
+/** spawn 모킹이 반환할 가짜 ChildProcess를 생성한다 (spawnError를 주면 시작 실패) */
+function createMockProcess(spawnError?: Error): MockProcess {
+  const proc = new EventEmitter() as MockProcess;
   proc.pid = Math.floor(Math.random() * 100000);
+  proc.unref = vi.fn();
+  proc.spawnError = spawnError;
   return proc;
+}
+
+function errnoError(code: string): Error {
+  return Object.assign(new Error(`spawn ${code}`), { code });
 }
 
 // ============================================
@@ -209,11 +235,14 @@ describe("startSession", () => {
 
     expect(result).toBe(true);
 
-    // spawn이 올바른 인자로 호출되었는지 확인
+    // detached: true여야 런처를 닫아도 게임이 같이 종료되지 않는다
+    // cwd는 탐색기 더블클릭과 같은 실행 파일 폴더
     expect(spawnMock).toHaveBeenCalledWith("C:/Games/Normal.exe", [], {
-      detached: false,
+      cwd: "C:/Games",
+      detached: true,
       stdio: "ignore",
     });
+    expect(mockProc.unref).not.toHaveBeenCalled();
 
     // DB: games.sessionStartAt이 설정되었는지 확인
     const game = await db("games").where("path", gamePath).first();
@@ -225,6 +254,102 @@ describe("startSession", () => {
 
     // 활성 세션이 등록되었는지 확인
     expect(monitor.hasActiveSession(gamePath)).toBe(true);
+  });
+
+  it.each(["ENOENT", "EACCES"])(
+    "spawn이 %s로 실패하면 false를 반환하고 실행 기록을 남기지 않는다",
+    async (code) => {
+      const gamePath = "/games/spawn-fail";
+      await seedGame(db, { path: gamePath, fingerprint: "fp-fail" });
+      const ugd = await seedUserGameData(db, gamePath, {
+        fingerprint: "fp-fail",
+      });
+      getOrCreateUserGameDataMock.mockResolvedValue(ugd.id);
+      spawnMock.mockReturnValue(createMockProcess(errnoError(code)));
+
+      const result = await monitor.startSession(gamePath, "C:/Games/Gone.exe");
+
+      expect(result).toBe(false);
+      expect(monitor.hasActiveSession(gamePath)).toBe(false);
+      expect(broadcastMock).not.toHaveBeenCalled();
+      const game = await db("games").where("path", gamePath).first();
+      expect(game!.sessionStartAt).toBeNull();
+      const userData = await db("userGameData").where("id", ugd.id).first();
+      expect(userData!.lastPlayedAt).toBeNull();
+    },
+  );
+
+  it("spawn이 동기적으로 throw해도 false를 반환한다", async () => {
+    spawnMock.mockImplementation(() => {
+      throw errnoError("EINVAL");
+    });
+
+    await expect(
+      monitor.startSession("/games/throw", "C:/Games/Bad.exe"),
+    ).resolves.toBe(false);
+    expect(monitor.hasActiveSession("/games/throw")).toBe(false);
+  });
+
+  it("spawn 결과를 기다리는 사이 같은 게임을 또 시작하면 한 번만 띄운다", async () => {
+    const gamePath = "/games/double-click";
+    await seedGame(db, { path: gamePath, fingerprint: "fp-dc" });
+    const ugd = await seedUserGameData(db, gamePath, { fingerprint: "fp-dc" });
+    getOrCreateUserGameDataMock.mockResolvedValue(ugd.id);
+    spawnMock.mockImplementation(() => createMockProcess());
+
+    const [first, second] = await Promise.all([
+      monitor.startSession(gamePath, "C:/Games/Game.exe"),
+      monitor.startSession(gamePath, "C:/Games/Game.exe"),
+    ]);
+
+    expect([first, second]).toEqual([true, false]);
+    expect(spawnMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+// ============================================
+// 치트 모드 세션 종료 시 복원
+// ============================================
+
+describe("치트 모드 복원", () => {
+  let monitor: ProcessMonitor;
+  const gamePath = "/games/cheat";
+
+  beforeEach(async () => {
+    await truncateAll(db);
+    monitor = new ProcessMonitor();
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    await seedGame(db, { path: gamePath, fingerprint: "fp-cheat" });
+    const ugd = await seedUserGameData(db, gamePath, {
+      fingerprint: "fp-cheat",
+    });
+    getOrCreateUserGameDataMock.mockResolvedValue(ugd.id);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  async function runCheatSession(seconds: number): Promise<void> {
+    const proc = createMockProcess();
+    spawnMock.mockReturnValue(proc);
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    await monitor.startSession(gamePath, "C:/Games/Game.exe", true);
+    vi.setSystemTime(new Date(Date.UTC(2026, 0, 1, 0, 0, seconds)));
+    await monitor.endSession(gamePath);
+  }
+
+  it("런처처럼 몇 초 만에 끝난 세션은 복원하지 않는다 (실제 게임이 아직 치트를 읽기 전)", async () => {
+    await runCheatSession(3);
+    expect(cheatRestoreMock).not.toHaveBeenCalled();
+    expect(monitor.hasActiveSession(gamePath)).toBe(false);
+  });
+
+  it("충분히 실행된 세션은 종료 시 복원한다", async () => {
+    await runCheatSession(30);
+    expect(cheatRestoreMock).toHaveBeenCalledWith(gamePath);
   });
 });
 

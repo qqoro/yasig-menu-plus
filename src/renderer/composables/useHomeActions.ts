@@ -1,5 +1,6 @@
 import { computed, ref } from "vue";
 import { toast } from "vue-sonner";
+import { ipcErrorMessage } from "../lib/ipc-error";
 import { createLogger } from "../lib/logger";
 import { useAddExcludedExecutable } from "./useExcludedExecutables";
 import { useOpenOriginalSite } from "./useGameDetail";
@@ -44,6 +45,13 @@ export function useHomeActions({ searchState }: UseHomeActionsOptions) {
    * 게임 실행 핸들러
    */
   async function handlePlayGame(game: GameItem): Promise<void> {
+    // 연타 시 두 번째 요청은 "이미 실행 중" 오류 토스트만 띄우므로 보내지 않는다
+    if (
+      playGameMutation.isPending.value &&
+      playGameMutation.variables.value === game.path
+    ) {
+      return;
+    }
     try {
       const executablePath = await playGameMutation.mutateAsync(game.path);
       const fileName = executablePath.split(/[/\\]/).pop() || executablePath;
@@ -66,9 +74,7 @@ export function useHomeActions({ searchState }: UseHomeActionsOptions) {
       });
     } catch (err) {
       log.error("게임 실행 실패:", err);
-      toast.error(
-        err instanceof Error ? err.message : "게임 실행에 실패했습니다.",
-      );
+      toast.error(ipcErrorMessage(err) || "게임 실행에 실패했습니다.");
     }
   }
 
@@ -76,6 +82,12 @@ export function useHomeActions({ searchState }: UseHomeActionsOptions) {
    * 치트 모드로 게임 실행 핸들러
    */
   async function handlePlayGameWithCheat(game: GameItem): Promise<void> {
+    if (
+      cheatPlayMutation.isPending.value &&
+      cheatPlayMutation.variables.value === game.path
+    ) {
+      return;
+    }
     try {
       const { executablePath } = await cheatPlayMutation.mutateAsync(game.path);
       const fileName = executablePath.split(/[/\\]/).pop() || executablePath;

@@ -7,6 +7,7 @@
 
 import { ChildProcess, spawn } from "child_process";
 import type { BrowserWindow } from "electron";
+import { dirname } from "path";
 import { db } from "../db/db-manager.js";
 import type { RunningGame } from "../events.js";
 import { broadcast } from "../utils/broadcast.js";
@@ -22,14 +23,46 @@ interface ActiveSession {
   startedAt: Date;
   process: ChildProcess;
   isCheatMode?: boolean;
+  /** 세션 시작 DB 기록 완료. 종료 기록이 시작 기록보다 먼저 쓰이지 않게 기다린다 */
+  ready: Promise<void>;
+}
+
+/**
+ * spawn 결과 대기
+ *
+ * ENOENT·EACCES(관리자 권한 필요 포함)는 spawn() 반환 뒤 error 이벤트로 온다.
+ */
+function waitForSpawn(child: ChildProcess): Promise<Error | null> {
+  return new Promise((resolve) => {
+    const onSpawn = () => {
+      child.off("error", onError);
+      resolve(null);
+    };
+    const onError = (err: Error) => {
+      child.off("spawn", onSpawn);
+      resolve(err);
+    };
+    child.once("spawn", onSpawn);
+    child.once("error", onError);
+  });
 }
 
 export class ProcessMonitor {
   private activeSessions: Map<string, ActiveSession> = new Map();
+  /** spawn 결과를 기다리는 중인 게임 (그 사이 두 번째 실행 방지) */
+  private startingSessions: Set<string> = new Set();
   private mainWindow: BrowserWindow | null = null;
 
   /** 최소 플레이 시간 (초) - 이 시간 미만은 기록하지 않음 */
   private readonly MIN_PLAY_TIME_SECONDS = 60;
+
+  /**
+   * 이보다 빨리 끝난 치트 세션은 복원하지 않음 (초)
+   *
+   * 실행 파일이 실제 게임을 띄우고 바로 종료하는 런처면, 게임이 main.js를 읽기 전에 복원돼 치트가 빠진다.
+   * 남은 주입은 다음 치트 실행이나 앱 시작(restoreAllPending) 때 복원된다.
+   */
+  private readonly CHEAT_RESTORE_MIN_SECONDS = 10;
 
   /**
    * 메인 윈도우 설정 (이벤트 전송용)
@@ -48,7 +81,7 @@ export class ProcessMonitor {
   /**
    * 게임 세션 시작
    * .exe 파일이면 spawn()으로 실행하고 종료 감지
-   * 그 외 파일이면 false 반환 (플레이 타임 추적 안 함)
+   * 그 외 파일이거나 프로세스를 띄우지 못하면 false 반환 (호출자가 셸 실행으로 대체)
    */
   async startSession(
     gamePath: string,
@@ -61,37 +94,45 @@ export class ProcessMonitor {
     }
 
     // 이미 실행 중인 세션이 있으면 무시
-    if (this.activeSessions.has(gamePath)) {
+    if (
+      this.activeSessions.has(gamePath) ||
+      this.startingSessions.has(gamePath)
+    ) {
       log.debug(`이미 실행 중인 세션: ${gamePath}`);
       return false;
     }
 
-    // 세션 시작 시간 기록
+    this.startingSessions.add(gamePath);
+    let gameProcess: ChildProcess;
+    try {
+      // detached: false면 Windows에서 런처 종료 시 job object째 게임도 강제 종료된다.
+      // unref()는 하지 않으므로 close 이벤트(플레이 시간 기록)는 그대로 받는다.
+      // cwd는 탐색기 더블클릭과 같게 실행 파일 폴더로 (상대 경로로 데이터를 읽는 게임)
+      gameProcess = spawn(executablePath, [], {
+        cwd: dirname(executablePath),
+        detached: true,
+        stdio: "ignore",
+      });
+      const spawnError = await waitForSpawn(gameProcess);
+      if (spawnError) {
+        log.warn(`게임 프로세스 시작 실패: ${executablePath}`, spawnError);
+        return false;
+      }
+    } catch (error) {
+      log.warn(`게임 프로세스 시작 실패: ${executablePath}`, error);
+      return false;
+    } finally {
+      this.startingSessions.delete(gamePath);
+    }
+
     const startedAt = new Date();
-
-    // DB에 세션 시작 기록
-    await db("games").where("path", gamePath).update({
-      sessionStartAt: startedAt,
-      updatedAt: startedAt,
-    });
-    const userGameDataId = await getOrCreateUserGameData(gamePath);
-    await db("userGameData").where("id", userGameDataId).update({
-      lastPlayedAt: startedAt,
-    });
-
-    // spawn으로 실행
-    const gameProcess = spawn(executablePath, [], {
-      detached: false, // 부모 프로세스와 연결 유지
-      stdio: "ignore", // 입출력 무시
-    });
-
-    // 세션 등록
     const session: ActiveSession = {
       gamePath,
       executablePath,
       startedAt,
       process: gameProcess,
       isCheatMode,
+      ready: this.recordSessionStart(gamePath, startedAt),
     };
 
     this.activeSessions.set(gamePath, session);
@@ -108,8 +149,32 @@ export class ProcessMonitor {
       await this.endSession(gamePath);
     });
 
+    await session.ready;
     log.info(`게임 세션 시작: ${gamePath}`);
     return true;
+  }
+
+  /**
+   * 세션 시작 DB 기록
+   *
+   * 게임은 이미 떠 있으므로 기록 실패는 로그만 남긴다.
+   */
+  private async recordSessionStart(
+    gamePath: string,
+    startedAt: Date,
+  ): Promise<void> {
+    try {
+      await db("games").where("path", gamePath).update({
+        sessionStartAt: startedAt,
+        updatedAt: startedAt,
+      });
+      const userGameDataId = await getOrCreateUserGameData(gamePath);
+      await db("userGameData").where("id", userGameDataId).update({
+        lastPlayedAt: startedAt,
+      });
+    } catch (error) {
+      log.error(`세션 시작 기록 실패: ${gamePath}`, error);
+    }
   }
 
   /**
@@ -126,6 +191,7 @@ export class ProcessMonitor {
 
     // 플레이 시간 계산
     const endedAt = new Date();
+    await session.ready;
     const durationSeconds = Math.floor(
       (endedAt.getTime() - session.startedAt.getTime()) / 1000,
     );
@@ -185,7 +251,14 @@ export class ProcessMonitor {
     }
 
     // 치트 모드였면 복원
-    if (session.isCheatMode) {
+    if (
+      session.isCheatMode &&
+      durationSeconds < this.CHEAT_RESTORE_MIN_SECONDS
+    ) {
+      log.warn(
+        `치트 세션이 ${durationSeconds}초 만에 끝나 복원을 미룸 (런처일 수 있음): ${gamePath}`,
+      );
+    } else if (session.isCheatMode) {
       try {
         const { cheatInjector } = await import("./cheat-injector.js");
         const success = await cheatInjector.restore(session.gamePath);

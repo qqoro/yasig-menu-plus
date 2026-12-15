@@ -22,8 +22,8 @@ vi.mock("electron", () => ({
   ipcMain: { handle: state.handle },
 }));
 vi.mock("../handlers/home-game-control.js", () => ({
-  assertNotRunning: () => {},
-  executeGameLaunch: state.launch,
+  withLaunchReservation: (_path: string, fn: () => Promise<unknown>) => fn(),
+  launchGame: state.launch,
 }));
 vi.mock("../utils/logger.js", () => ({
   createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),

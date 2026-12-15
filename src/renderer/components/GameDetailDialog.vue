@@ -21,6 +21,7 @@ import {
 import { usePlayGame } from "../composables/useGames";
 import { usePlayTime, usePlayTimeListener } from "../composables/usePlayTime";
 import { useRunningGames } from "../composables/useRunningGames";
+import { ipcErrorMessage } from "../lib/ipc-error";
 import { createLogger } from "../lib/logger";
 import GameDetailExecutable from "./game-detail/GameDetailExecutable.vue";
 import GameDetailMemo from "./game-detail/GameDetailMemo.vue";
@@ -164,9 +165,7 @@ async function handlePlay() {
     closeDialog();
   } catch (err) {
     log.error("게임 실행 실패:", err);
-    toast.error(
-      err instanceof Error ? err.message : "게임 실행에 실패했습니다.",
-    );
+    toast.error(ipcErrorMessage(err) || "게임 실행에 실패했습니다.");
   }
 }
 

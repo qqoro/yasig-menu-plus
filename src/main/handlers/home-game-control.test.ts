@@ -67,10 +67,13 @@ vi.mock("../workers/run-scan-worker.js", () => ({
   runScanWorker: vi.fn(),
 }));
 const hasActiveSessionMock = vi.hoisted(() => vi.fn(() => false));
+const startSessionMock = vi.hoisted(() =>
+  vi.fn<(...args: unknown[]) => Promise<boolean>>(),
+);
 vi.mock("../services/ProcessMonitor.js", () => ({
   processMonitor: {
-    isExeFile: vi.fn(),
-    startSession: vi.fn(),
+    isExeFile: (p: string) => p.toLowerCase().endsWith(".exe"),
+    startSession: startSessionMock,
     hasActiveSession: hasActiveSessionMock,
   },
 }));
@@ -174,6 +177,116 @@ describe("assertNotRunning / executeGameLaunch — 중복 실행 방지", () => 
 
     await expect(executeGameLaunch("/games/a")).rejects.toThrow(
       "이미 실행 중인 게임입니다.",
+    );
+    expect(shell.openPath).not.toHaveBeenCalled();
+  });
+
+  it("실행 요청을 처리하는 동안 같은 게임의 두 번째 요청은 거부한다", async () => {
+    await seedGame(db, {
+      path: "/games/a",
+      executablePath: "C:/Games/A/Game.exe",
+    });
+    let finishStart!: (started: boolean) => void;
+    startSessionMock.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => (finishStart = resolve)),
+    );
+
+    const first = executeGameLaunch("/games/a");
+    await expect(executeGameLaunch("/games/a")).rejects.toThrow(
+      "이미 실행 중인 게임입니다.",
+    );
+    await vi.waitFor(() => expect(startSessionMock).toHaveBeenCalled());
+    finishStart(true);
+    await expect(first).resolves.toEqual({
+      executablePath: "C:/Games/A/Game.exe",
+    });
+    expect(startSessionMock).toHaveBeenCalledTimes(1);
+    expect(shell.openPath).not.toHaveBeenCalled();
+
+    // 끝난 뒤에는 예약이 풀린다
+    expect(() => assertNotRunning("/games/a")).not.toThrow();
+  });
+
+  it("실행이 실패해도 예약이 풀린다", async () => {
+    await expect(executeGameLaunch("/games/missing")).rejects.toThrow();
+    expect(() => assertNotRunning("/games/missing")).not.toThrow();
+  });
+});
+
+// ============================================
+// spawn 실패 시 셸 실행 대체
+// ============================================
+
+describe("executeGameLaunch — spawn 실패 시 셸 실행", () => {
+  const path = "/games/fallback";
+
+  beforeEach(async () => {
+    await seedGame(db, {
+      path,
+      fingerprint: "fp-fallback",
+      executablePath: "C:/Games/Fallback/Game.exe",
+    });
+    startSessionMock.mockResolvedValue(false);
+  });
+
+  it("셸 실행(관리자 권한이면 UAC)으로 대체하고 마지막 플레이 시간을 갱신한다", async () => {
+    vi.mocked(shell.openPath).mockResolvedValue("");
+
+    await expect(executeGameLaunch(path)).resolves.toEqual({
+      executablePath: "C:/Games/Fallback/Game.exe",
+    });
+
+    expect(shell.openPath).toHaveBeenCalledWith("C:/Games/Fallback/Game.exe");
+    const userData = await db("userGameData")
+      .where("fingerprint", "fp-fallback")
+      .first();
+    expect(userData?.lastPlayedAt).not.toBeNull();
+  });
+
+  it("셸 실행도 실패하면 마지막 플레이 시간을 남기지 않는다", async () => {
+    vi.mocked(shell.openPath).mockResolvedValue("파일을 찾을 수 없음");
+
+    await expect(executeGameLaunch(path)).rejects.toThrow(
+      "게임을 실행할 수 없습니다",
+    );
+
+    const userData = await db("userGameData")
+      .where("fingerprint", "fp-fallback")
+      .first();
+    expect(userData?.lastPlayedAt ?? null).toBeNull();
+  });
+
+  it("치트 모드는 셸로 대체하지 않고 실패시킨다 (복원할 세션이 없음)", async () => {
+    await expect(executeGameLaunch(path, true)).rejects.toThrow(
+      "치트 모드로 게임을 실행하지 못했습니다",
+    );
+    expect(shell.openPath).not.toHaveBeenCalled();
+  });
+});
+
+// ============================================
+// 치트 모드 실행 대상 제한
+// ============================================
+
+describe("executeGameLaunch — 치트 모드는 .exe만", () => {
+  it("실행 파일이 바로가기면 실행하지 않고 거부한다", async () => {
+    await seedGame(db, {
+      path: "/games/cheat-lnk",
+      executablePath: "C:/Games/CheatLnk/Game.lnk",
+    });
+
+    await expect(executeGameLaunch("/games/cheat-lnk", true)).rejects.toThrow(
+      "치트 모드는 .exe 실행 파일로만",
+    );
+    expect(startSessionMock).not.toHaveBeenCalled();
+    expect(shell.openPath).not.toHaveBeenCalled();
+  });
+
+  it("실행 파일이 없으면 미디어 재생으로 넘어가지 않고 거부한다", async () => {
+    await seedGame(db, { path: "/games/cheat-none" });
+
+    await expect(executeGameLaunch("/games/cheat-none", true)).rejects.toThrow(
+      "실행 파일을 찾을 수 없습니다.",
     );
     expect(shell.openPath).not.toHaveBeenCalled();
   });

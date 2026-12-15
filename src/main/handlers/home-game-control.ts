@@ -90,30 +90,54 @@ function isAudioFile(filePath: string): boolean {
   return AUDIO_EXTENSIONS.includes(extname(filePath).toLowerCase());
 }
 
-/**
- * 게임 실행 공통 로직
- *
- * playGameHandler와 playGameWithCheatHandler에서 공유하는 게임 실행 로직.
- * isCheatMode가 true인 경우 ProcessMonitor 세션에 치트 모드 플래그가 전달됩니다.
- */
+/** 실행 요청을 처리 중인 게임 (검사와 세션 등록 사이의 await 동안 연타로 두 번 뜨는 것 방지) */
+const launchingPaths = new Set<string>();
+
 /**
  * 실행 중인 게임이면 거부
- * @throws {Error} 플레이 타임을 추적 중인(실행 중인) 게임인 경우
+ * @throws {Error} 플레이 타임을 추적 중이거나 실행 요청을 처리 중인 게임인 경우
  */
 export function assertNotRunning(path: string): void {
-  if (processMonitor.hasActiveSession(path)) {
+  if (launchingPaths.has(path) || processMonitor.hasActiveSession(path)) {
     throw new Error("이미 실행 중인 게임입니다.");
   }
 }
 
-export async function executeGameLaunch(
+/**
+ * 실행 예약을 잡은 채로 fn 실행
+ *
+ * 검사 직후 동기적으로 예약해야 사이에 끼어든 두 번째 요청이 검사를 통과하지 못한다.
+ */
+export async function withLaunchReservation<T>(
+  path: string,
+  fn: () => Promise<T>,
+): Promise<T> {
+  assertNotRunning(path);
+  launchingPaths.add(path);
+  try {
+    return await fn();
+  } finally {
+    launchingPaths.delete(path);
+  }
+}
+
+export function executeGameLaunch(
+  path: string,
+  isCheatMode = false,
+): Promise<IpcMainEventMap["gamePlayed"]> {
+  return withLaunchReservation(path, () => launchGame(path, isCheatMode));
+}
+
+/**
+ * 게임 실행 공통 로직 (playGame / playGameWithCheat 공유)
+ *
+ * 호출자가 withLaunchReservation으로 예약을 잡은 상태여야 한다.
+ */
+export async function launchGame(
   path: string,
   isCheatMode = false,
 ): Promise<IpcMainEventMap["gamePlayed"]> {
   log.info(`게임 실행 요청: ${path}${isCheatMode ? " (치트 모드)" : ""}`);
-
-  // 이미 실행 중이면 거부 (그대로 두면 아래 셸 실행으로 넘어가 두 번째 인스턴스가 뜬다)
-  assertNotRunning(path);
 
   // 오프라인 경로 안내: 경로가 존재하지 않고 오프라인 경로인 경우 친화적 메시지
   if (!(await pathExists(path))) {
@@ -158,6 +182,18 @@ export async function executeGameLaunch(
     log.debug(
       `실행 대상 결정: 자동 탐색 (후보 ${executables.length}개 → ${executablePath ?? "없음"})`,
     );
+  }
+
+  // 종료를 감지할 세션이 없으면 치트 파일을 되돌릴 시점도 없다
+  if (isCheatMode) {
+    if (!executablePath) {
+      throw new Error("실행 파일을 찾을 수 없습니다.");
+    }
+    if (!processMonitor.isExeFile(executablePath)) {
+      throw new Error(
+        "치트 모드는 .exe 실행 파일로만 실행할 수 있습니다. 바로가기 등은 일반 실행을 이용해 주세요.",
+      );
+    }
   }
 
   if (!executablePath) {
@@ -209,8 +245,20 @@ export async function executeGameLaunch(
       log.info(`게임 실행 (플레이 타임 추적): ${executablePath}`);
       return { executablePath };
     }
-    // 이미 실행 중이거나 다른 이유로 시작 실패 시 기존 방식으로 실행
+    if (isCheatMode) {
+      throw new Error(
+        "치트 모드로 게임을 실행하지 못했습니다. 일반 실행으로 시도해 주세요.",
+      );
+    }
+    // 관리자 권한이 필요한 exe는 spawn이 EACCES로 실패하므로 셸 실행(UAC 표시)으로 대체
     log.warn(`프로세스 모니터 시작 실패, 셸 실행으로 대체: ${executablePath}`);
+  }
+
+  // 게임 실행 (shell.openPath 사용)
+  const openResult = await shell.openPath(executablePath);
+  if (openResult) {
+    log.error(`게임 실행 실패: ${executablePath} — ${openResult}`);
+    throw new Error(`게임을 실행할 수 없습니다: ${openResult}`);
   }
 
   // 마지막 플레이 시간 업데이트 (.exe가 아니거나 spawn 실패 시)
@@ -219,13 +267,6 @@ export async function executeGameLaunch(
     lastPlayedAt: new Date(),
   });
   await db("games").where("path", path).update({ updatedAt: new Date() });
-
-  // 게임 실행 (shell.openPath 사용)
-  const openResult = await shell.openPath(executablePath);
-  if (openResult) {
-    log.error(`게임 실행 실패: ${executablePath} — ${openResult}`);
-    throw new Error(`게임을 실행할 수 없습니다: ${openResult}`);
-  }
 
   log.info(`게임 실행 (셸): ${executablePath}`);
   return { executablePath };
