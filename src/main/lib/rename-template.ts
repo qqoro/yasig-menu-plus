@@ -26,16 +26,52 @@ export interface TemplateContext {
 /** Windows 파일명으로 사용할 수 없는 문자 */
 const INVALID_FILENAME_CHARS = /[\\/:*?"<>|]/g;
 
+/** Windows 예약 장치 이름 (확장자가 붙어도 예약: "NUL.zip") */
+const RESERVED_BASENAME = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
+
+function isReservedName(name: string): boolean {
+  return RESERVED_BASENAME.test(name.split(".")[0].trim());
+}
+
 /**
- * 파일명으로 사용할 수 없는 특수문자를 제거한다.
+ * 파일명으로 사용할 수 없는 부분을 정리한다.
  *
- * - Windows 금지 문자: \ / : * ? " < > |
- * - 제거 후 공백 정리
+ * - Windows 금지 문자 제거, 공백 정리
+ * - 끝의 점·공백 제거: Node는 \\?\ 경로로 이름을 바꿔 그대로 만들어지지만 탐색기에서 열거나 지울 수 없다
+ * - 예약 이름(CON, NUL…)은 뒤에 _ 를 붙인다
  */
 function sanitizeFilename(name: string): string {
-  const sanitized = name.replace(INVALID_FILENAME_CHARS, "");
-  // 연속 공백 → 단일 공백, 앞뒤 공백 제거
-  return sanitized.replace(/\s+/g, " ").trim();
+  const sanitized = name
+    .replace(INVALID_FILENAME_CHARS, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[. ]+$/, "");
+  return isReservedName(sanitized) ? `${sanitized}_` : sanitized;
+}
+
+/**
+ * 직접 입력한 파일명의 문제 (없으면 null)
+ *
+ * 미리보기 화면과 실행 핸들러가 같은 규칙으로 막도록 공유한다.
+ */
+export function getFilenameProblem(
+  name: string,
+): { text: string; detail?: string } | null {
+  if (!name.trim()) return { text: "이름이 비어 있습니다" };
+  const invalidChars = [...new Set(name.match(INVALID_FILENAME_CHARS))];
+  if (invalidChars.length > 0) {
+    return {
+      text: "파일명에 쓸 수 없는 문자가 있습니다",
+      detail: `· ${invalidChars.join(" ")}`,
+    };
+  }
+  if (/[. ]$/.test(name)) {
+    return { text: "이름이 점이나 공백으로 끝나면 탐색기에서 열 수 없습니다" };
+  }
+  if (isReservedName(name)) {
+    return { text: "Windows에서 쓸 수 없는 예약된 이름입니다" };
+  }
+  return null;
 }
 
 /** 컨텍스트 키와 템플릿 변수명 매핑 */

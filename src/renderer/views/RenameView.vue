@@ -3,6 +3,7 @@ import {
   AlertCircle,
   AlertTriangle,
   Check,
+  CircleX,
   FolderOpen,
   Info,
   Loader2,
@@ -16,11 +17,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { usePreviewRename, useExecuteRename } from "@/composables/useRename";
 import type {
-  RenamePreviewItem,
   RenameExecuteItem,
+  RenameFailure,
+  RenamePreviewItem,
 } from "@/composables/useRename";
 import { useAllSettings } from "@/composables/useAllSettings";
 import { useOpenFolder } from "@/composables/useGames";
+import { getFilenameProblem } from "@main/lib/rename-template";
 
 // composable
 const { data: settings } = useAllSettings();
@@ -76,44 +79,106 @@ const variables = [
 // 선택된 경로 Set (reactive로 Set 변이 추적)
 const selectedPaths = reactive(new Set<string>());
 
-// 편집된 이름 기반으로 상태를 재계산한 아이템 목록
-const INVALID_FILENAME_CHARS = /[\\/:*?"<>|]/;
+// 마지막 실행에서 건너뛰거나 실패한 항목 (경로 → 사유)
+const failures = ref<Map<string, RenameFailure>>(new Map());
 
-const resolvedItems = computed(() => {
-  const items = previewItems.value.map((item) => {
-    const effectiveName = getItemNewName(item);
-    return { ...item, newName: effectiveName };
-  });
+interface ResolvedItem extends RenamePreviewItem {
+  reason: { tone: "warn" | "error"; text: string; detail?: string } | null;
+  failed: boolean;
+}
 
-  // 충돌 감지: 같은 디렉토리에서 같은 newName이 중복되면 conflict
-  const newPathCount = new Map<string, number>();
-  for (const item of items) {
-    if (item.newName === item.currentName) continue;
-    const sep = Math.max(
-      item.path.lastIndexOf("/"),
-      item.path.lastIndexOf("\\"),
-    );
-    const newPath = item.path.substring(0, sep + 1) + item.newName;
-    newPathCount.set(newPath, (newPathCount.get(newPath) ?? 0) + 1);
+function parentDir(path: string): string {
+  const sep = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  return path.substring(0, sep + 1);
+}
+
+// main의 buildNewPath와 같은 규칙: 압축 파일은 확장자가 빠졌으면 붙여서 비교
+function targetKey(item: RenamePreviewItem, name: string): string {
+  const ext = item.isCompressFile
+    ? item.currentName.slice(item.currentName.lastIndexOf("."))
+    : "";
+  const fileName =
+    ext && !name.toLowerCase().endsWith(ext.toLowerCase()) ? name + ext : name;
+  return (parentDir(item.path) + fileName).toLowerCase();
+}
+
+const resolvedItems = computed<ResolvedItem[]>(() => {
+  const items = previewItems.value.map((item) => ({
+    item,
+    name: getItemNewName(item),
+    edited: editedNames.value.has(item.path),
+  }));
+
+  // 같은 폴더에서 새 이름이 겹치는 항목끼리 묶기 (Windows는 대소문자 무시)
+  const byTarget = new Map<string, string[]>();
+  for (const { item, name } of items) {
+    if (name === item.currentName) continue;
+    const key = targetKey(item, name);
+    byTarget.set(key, [...(byTarget.get(key) ?? []), item.currentName]);
   }
+  // 목록에 있는 다른 게임의 현재 경로 (직접 고친 이름은 디스크 확인을 거치지 않으므로 이것만 비교)
+  const currentPaths = new Set(
+    previewItems.value.map((item) => item.path.toLowerCase()),
+  );
 
-  return items.map((item) => {
-    if (item.newName === item.currentName) {
-      return { ...item, status: "noChange" as const };
+  return items.map(({ item, name, edited }): ResolvedItem => {
+    const base = { ...item, newName: name, failed: false };
+    const failure = failures.value.get(item.path);
+    if (failure) {
+      return {
+        ...base,
+        failed: true,
+        reason: {
+          tone: "error",
+          text:
+            failure.reason === "exists"
+              ? "건너뜀 · 실행하는 사이에 같은 이름의 파일이 생겼습니다"
+              : `변경 실패 · ${failure.message}`,
+          detail:
+            failure.reason === "exists" ? "(덮어쓰지 않았어요)" : undefined,
+        },
+      };
     }
-    if (INVALID_FILENAME_CHARS.test(item.newName) || !item.newName.trim()) {
-      return { ...item, status: "invalid" as const };
+    if (name === item.currentName) {
+      return { ...base, status: "noChange", reason: null };
     }
-    const sep = Math.max(
-      item.path.lastIndexOf("/"),
-      item.path.lastIndexOf("\\"),
+    const problem = getFilenameProblem(name);
+    if (problem) {
+      return {
+        ...base,
+        status: "invalid",
+        reason: { tone: "error", ...problem },
+      };
+    }
+    const key = targetKey(item, name);
+    const partners = (byTarget.get(key) ?? []).filter(
+      (n) => n !== item.currentName,
     );
-    const newPath = item.path.substring(0, sep + 1) + item.newName;
-    const isConflict = (newPathCount.get(newPath) ?? 0) > 1;
-    return {
-      ...item,
-      status: (isConflict ? "conflict" : "ok") as "ok" | "conflict",
-    };
+    if (partners.length > 0) {
+      return {
+        ...base,
+        status: "conflict",
+        reason: {
+          tone: "warn",
+          text: "다른 항목과 새 이름이 겹칩니다",
+          detail: `· ${partners.join(", ")}`,
+        },
+      };
+    }
+    const exists = edited
+      ? currentPaths.has(key) && key !== item.path.toLowerCase()
+      : item.status === "exists";
+    if (exists) {
+      return {
+        ...base,
+        status: "exists",
+        reason: {
+          tone: "warn",
+          text: "같은 이름의 파일이 이미 있습니다. 이름을 고치면 실행할 수 있어요",
+        },
+      };
+    }
+    return { ...base, status: "ok", reason: null };
   });
 });
 
@@ -151,6 +216,7 @@ async function runPreview() {
   const result = await previewMutation.mutateAsync(trimmed);
   previewItems.value = result;
   editedNames.value.clear();
+  failures.value.clear();
 }
 
 // 체크박스 토글
@@ -192,6 +258,7 @@ function getItemNewName(item: RenamePreviewItem): string {
 // 개별 아이템의 newName 업데이트
 function updateItemName(item: RenamePreviewItem, name: string) {
   editedNames.value.set(item.path, name);
+  failures.value.delete(item.path);
 }
 
 // 폴더 열기
@@ -233,11 +300,11 @@ async function executeRename() {
     const result = await previewMutation.mutateAsync(trimmed);
     previewItems.value = result;
     editedNames.value.clear();
+    failures.value = new Map(executeResult.failures.map((f) => [f.path, f]));
 
     // 성공한 항목만 해제, 실패/건너뛴 항목은 체크 유지
-    const failedSet = new Set(executeResult.failedPaths);
     for (const item of items) {
-      if (!failedSet.has(item.path)) {
+      if (!failures.value.has(item.path)) {
         selectedPaths.delete(item.path);
       }
     }
@@ -401,8 +468,8 @@ watch(
             :key="item.path"
             class="grid grid-cols-[auto_4.5rem_1fr_2rem_2rem] items-center gap-3 border-b px-4 py-2"
             :class="{
-              'bg-yellow-500/10': item.status === 'conflict',
-              'bg-red-500/10': item.status === 'invalid',
+              'bg-yellow-500/10': item.reason?.tone === 'warn',
+              'bg-red-500/10': item.reason?.tone === 'error',
               'opacity-60': item.status === 'noChange',
             }"
           >
@@ -442,18 +509,50 @@ watch(
               <Input
                 :model-value="getItemNewName(item)"
                 class="h-7 text-sm"
+                :class="{
+                  'border-yellow-500/60': item.reason?.tone === 'warn',
+                  'border-destructive/60': item.reason?.tone === 'error',
+                }"
                 @update:model-value="updateItemName(item, String($event))"
               />
+              <p
+                v-if="item.reason"
+                class="flex items-start gap-1.5 text-xs"
+                :class="
+                  item.reason.tone === 'warn'
+                    ? 'text-yellow-600 dark:text-yellow-400'
+                    : 'text-destructive'
+                "
+              >
+                <CircleX
+                  v-if="item.failed"
+                  class="mt-px h-3.5 w-3.5 shrink-0"
+                />
+                <AlertTriangle
+                  v-else-if="item.reason.tone === 'warn'"
+                  class="mt-px h-3.5 w-3.5 shrink-0"
+                />
+                <AlertCircle v-else class="mt-px h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {{ item.reason.text }}
+                  <span v-if="item.reason.detail" class="text-muted-foreground">
+                    {{ item.reason.detail }}
+                  </span>
+                </span>
+              </p>
             </div>
 
             <!-- 상태 아이콘 -->
             <div class="flex justify-center">
+              <CircleX v-if="item.failed" class="text-destructive h-4 w-4" />
               <Check
-                v-if="item.status === 'ok'"
+                v-else-if="item.status === 'ok'"
                 class="h-4 w-4 text-green-500"
               />
               <AlertTriangle
-                v-else-if="item.status === 'conflict'"
+                v-else-if="
+                  item.status === 'conflict' || item.status === 'exists'
+                "
                 class="h-4 w-4 text-yellow-500"
               />
               <AlertCircle

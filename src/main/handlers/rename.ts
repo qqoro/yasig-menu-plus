@@ -6,11 +6,19 @@
  */
 
 import type { IpcMainInvokeEvent } from "electron";
-import { rename as fsRename } from "fs/promises";
+import { lstat, rename as fsRename } from "fs/promises";
 import { basename, dirname, extname, join } from "path";
 import { db } from "../db/db-manager.js";
-import type { RenameExecuteItem, RenamePreviewItem } from "../events.js";
-import { applyTemplate, type TemplateContext } from "../lib/rename-template.js";
+import type {
+  RenameExecuteItem,
+  RenameFailure,
+  RenamePreviewItem,
+} from "../events.js";
+import {
+  applyTemplate,
+  getFilenameProblem,
+  type TemplateContext,
+} from "../lib/rename-template.js";
 import { toAbsolutePath } from "../utils/image-path.js";
 import { createLogger } from "../utils/logger.js";
 
@@ -189,18 +197,44 @@ function toTemplateContext(game: GameWithRelations): TemplateContext {
 /**
  * 새 파일/폴더 경로 생성
  *
- * 압축 파일이면 확장자를 유지하고, 폴더면 이름만 교체
+ * 압축 파일은 확장자를 유지한다. 미리보기는 확장자 없는 템플릿 결과를, 실행은 확장자가 붙은 표시명을 넘기므로
+ * 이미 같은 확장자로 끝나면 다시 붙이지 않는다.
  */
-function buildNewPath(
+export function buildNewPath(
   oldPath: string,
   newName: string,
   isCompressFile: boolean | number,
 ): string {
   const dir = dirname(oldPath);
-  if (isCompressFile) {
-    return join(dir, newName + extname(oldPath));
+  const ext = extname(oldPath);
+  if (isCompressFile && !newName.toLowerCase().endsWith(ext.toLowerCase())) {
+    return join(dir, newName + ext);
   }
   return join(dir, newName);
+}
+
+/** Windows 경로는 대소문자를 구분하지 않으므로 비교용 키는 소문자로 */
+function pathKey(path: string): string {
+  return path.toLowerCase();
+}
+
+/**
+ * 대상 경로에 이미 다른 파일/폴더가 있는지 확인
+ *
+ * fs.rename은 대상 파일을 그대로 덮어쓰므로 직접 막아야 한다.
+ * 대소문자만 바꾸는 경우(a.zip → A.zip)는 자기 자신이라 제외.
+ */
+async function isTargetTaken(
+  oldPath: string,
+  newPath: string,
+): Promise<boolean> {
+  if (pathKey(oldPath) === pathKey(newPath)) return false;
+  try {
+    await lstat(newPath);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -221,17 +255,13 @@ export async function previewRenameHandler(
     const context = toTemplateContext(game);
     const newName = applyTemplate(template, context);
 
-    // 표시명: 압축 파일이면 확장자 포함
-    const displayName = game.isCompressFile
-      ? newName + extname(game.path)
-      : newName;
     const currentName = basename(game.path);
     const newPath = buildNewPath(game.path, newName, game.isCompressFile);
+    // 표시명: 압축 파일이면 확장자 포함
+    const displayName = basename(newPath);
 
-    let status: "ok" | "conflict" | "noChange" = "ok";
-    if (newPath === game.path) {
-      status = "noChange";
-    }
+    const status: RenamePreviewItem["status"] =
+      newPath === game.path ? "noChange" : "ok";
 
     return {
       path: game.path,
@@ -249,19 +279,31 @@ export async function previewRenameHandler(
   const pathCount = new Map<string, number>();
   for (const item of items) {
     if (item.status === "noChange") continue;
-    const count = pathCount.get(item.newPath) ?? 0;
-    pathCount.set(item.newPath, count + 1);
+    const key = pathKey(item.newPath);
+    pathCount.set(key, (pathCount.get(key) ?? 0) + 1);
   }
   for (const item of items) {
     if (item.status !== "ok") continue;
-    if ((pathCount.get(item.newPath) ?? 0) > 1) {
+    if ((pathCount.get(pathKey(item.newPath)) ?? 0) > 1) {
       item.status = "conflict";
     }
   }
 
-  // 정렬: conflict → ok → noChange (변경 없는 항목은 맨 아래)
+  // 디스크에 같은 이름이 이미 있으면 exists (실행 시 덮어쓰지 않고 건너뛰게 됨)
+  await Promise.all(
+    items.map(async (item) => {
+      if (item.status !== "ok") return;
+      if (await isTargetTaken(item.path, item.newPath)) {
+        item.status = "exists";
+      }
+    }),
+  );
+
+  // 정렬: 문제 있는 항목 → ok → noChange (변경 없는 항목은 맨 아래)
   const statusOrder: Record<string, number> = {
     conflict: 0,
+    exists: 0,
+    invalid: 0,
     ok: 1,
     noChange: 2,
   };
@@ -284,18 +326,11 @@ export async function previewRenameHandler(
 export async function executeRenameHandler(
   _event: IpcMainInvokeEvent,
   payload: { items: RenameExecuteItem[] },
-): Promise<{
-  successCount: number;
-  failCount: number;
-  failedPaths: string[];
-  errors: string[];
-}> {
+): Promise<{ successCount: number; failures: RenameFailure[] }> {
   const { items } = payload;
 
   let successCount = 0;
-  let failCount = 0;
-  const failedPaths: string[] = [];
-  const errors: string[] = [];
+  const failures: RenameFailure[] = [];
 
   for (const item of items) {
     try {
@@ -306,9 +341,11 @@ export async function executeRenameHandler(
         .first();
 
       if (!game) {
-        failCount++;
-        failedPaths.push(item.path);
-        errors.push(`게임을 찾을 수 없음: ${item.path}`);
+        failures.push({
+          path: item.path,
+          reason: "error",
+          message: "라이브러리에서 게임을 찾을 수 없습니다",
+        });
         continue;
       }
 
@@ -324,6 +361,26 @@ export async function executeRenameHandler(
         continue;
       }
 
+      const problem = getFilenameProblem(basename(newPath));
+      if (problem) {
+        failures.push({
+          path: item.path,
+          reason: "error",
+          message: problem.text,
+        });
+        continue;
+      }
+
+      if (await isTargetTaken(item.path, newPath)) {
+        failures.push({
+          path: item.path,
+          reason: "exists",
+          message: "같은 이름의 파일이 이미 있습니다",
+        });
+        log.warn(`리네임 건너뜀 (대상 존재): ${item.path} → ${newPath}`);
+        continue;
+      }
+
       // 파일 시스템 리네임 (EPERM/EBUSY 시 재시도)
       await renameWithRetry(item.path, newPath);
 
@@ -332,7 +389,7 @@ export async function executeRenameHandler(
         .where("path", item.path)
         .update({
           path: newPath,
-          originalTitle: item.newName,
+          originalTitle: basename(newPath),
           ...(game.executablePath && game.executablePath.startsWith(item.path)
             ? {
                 executablePath:
@@ -343,15 +400,15 @@ export async function executeRenameHandler(
 
       successCount++;
     } catch (error) {
-      failCount++;
-      failedPaths.push(item.path);
       const message = error instanceof Error ? error.message : String(error);
-      errors.push(`${item.path}: ${message}`);
+      failures.push({ path: item.path, reason: "error", message });
       log.error(`리네임 실패: ${item.path}`, error);
     }
   }
 
-  log.info(`리네임 완료: 성공 ${successCount}건, 실패 ${failCount}건`);
+  log.info(
+    `리네임 완료: 성공 ${successCount}건, 실패·건너뜀 ${failures.length}건`,
+  );
 
-  return { successCount, failCount, failedPaths, errors };
+  return { successCount, failures };
 }

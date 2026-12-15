@@ -531,13 +531,21 @@ export interface RenamePreviewItem {
   thumbnail: string | null;
   source: string;
   isCompressFile: boolean;
-  status: "ok" | "conflict" | "noChange" | "invalid";
+  // conflict: 이번 목록끼리 새 이름이 겹침, exists: 디스크에 같은 이름이 이미 있음
+  status: "ok" | "conflict" | "exists" | "noChange" | "invalid";
 }
 
 // 리네임 실행 아이템
 export interface RenameExecuteItem {
   path: string;
   newName: string;
+}
+
+// 리네임 실행 실패 항목 (exists: 덮어쓰지 않고 건너뜀)
+export interface RenameFailure {
+  path: string;
+  reason: "exists" | "error";
+  message: string;
 }
 
 // 플레이 세션
@@ -1046,9 +1054,7 @@ export interface IpcMainEventMap {
   renamePreviewed: { items: RenamePreviewItem[] };
   renameExecuted: {
     successCount: number;
-    failCount: number;
-    failedPaths: string[];
-    errors: string[];
+    failures: RenameFailure[];
   };
 }
 
