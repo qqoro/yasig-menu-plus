@@ -151,7 +151,7 @@ describe("getGameDetail — userGameData 없는 경우", () => {
 
     expect(result).not.toBeNull();
     expect(result!.rating).toBeNull();
-    expect(result!.totalPlayTime).toBeNull();
+    expect(result!.totalPlayTime).toBeUndefined();
     expect(result!.isFavorite).toBe(false); // Boolean(null) = false
     expect(result!.isClear).toBe(false); // Boolean(null) = false
     expect(result!.lastPlayedAt).toBeNull();

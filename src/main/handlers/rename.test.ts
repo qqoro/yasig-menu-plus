@@ -213,3 +213,31 @@ describe("같은 이름이 이미 있을 때", () => {
     expect(readdirSync(dir)).toContain("Old Name.zip");
   });
 });
+
+describe("{publishDate} 템플릿", () => {
+  const originalTz = process.env.TZ;
+
+  afterEach(() => {
+    process.env.TZ = originalTz;
+  });
+
+  it("로컬 자정으로 저장된 발매일이 UTC 기준 전날로 바뀌지 않음", async () => {
+    process.env.TZ = "Asia/Seoul";
+    const oldPath = join(dir, "Old");
+    await seedGame(dbRef.current!, {
+      path: oldPath,
+      title: "가상 게임",
+      originalTitle: "Old",
+      source: dir,
+      provider: "dlsite",
+      externalId: "RJ01234567",
+      publishDate: new Date(2024, 5, 1).getTime(),
+    });
+
+    const { items } = await previewRenameHandler(event, {
+      template: "{publishDate} {publishYear}",
+    });
+
+    expect(items[0].newName).toBe("2024-06-01 2024");
+  });
+});

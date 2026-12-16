@@ -10,16 +10,18 @@ import { lstat, rename as fsRename } from "fs/promises";
 import { basename, dirname, extname, join } from "path";
 import { db } from "../db/db-manager.js";
 import type {
+  GameItem,
   RenameExecuteItem,
   RenameFailure,
   RenamePreviewItem,
 } from "../events.js";
+import { formatLocalDate } from "../lib/date.js";
 import {
   applyTemplate,
   getFilenameProblem,
   type TemplateContext,
 } from "../lib/rename-template.js";
-import { toAbsolutePath } from "../utils/image-path.js";
+import { loadGameItems } from "../services/game-items.js";
 import { createLogger } from "../utils/logger.js";
 
 const log = createLogger("Rename");
@@ -54,100 +56,16 @@ async function renameWithRetry(
   }
 }
 
-/** 내부 작업용 게임 + 관계 데이터 */
-interface GameWithRelations {
-  path: string;
-  title: string;
-  originalTitle: string;
-  translatedTitle: string | null;
-  provider: string | null;
-  externalId: string | null;
-  publishDate: Date | null;
-  thumbnail: string | null;
-  source: string;
-  isCompressFile: number | boolean;
-  executablePath: string | null;
-  makers: string[];
-  categories: string[];
-  tags: string[];
-}
-
 /** 미리보기 내부 아이템 (newPath 포함) */
 interface PreviewItemInternal extends RenamePreviewItem {
   newPath: string;
 }
 
-/**
- * 숨겨지지 않은 모든 게임 + 관계 데이터 조회
- */
-async function loadGamesWithRelations(): Promise<GameWithRelations[]> {
-  const games = await db("games")
-    .where("isHidden", false)
-    .whereNotNull("provider")
-    .select(
-      "path",
-      "title",
-      "originalTitle",
-      "translatedTitle",
-      "provider",
-      "externalId",
-      "publishDate",
-      "thumbnail",
-      "source",
-      "isCompressFile",
-      "executablePath",
-    );
-
-  if (games.length === 0) return [];
-
-  const gamePaths = games.map((g) => g.path);
-
-  // 관계 데이터 병렬 조회
-  const [makers, categories, tags] = await Promise.all([
-    db("gameMakers")
-      .join("makers", "gameMakers.makerId", "makers.id")
-      .whereIn("gameMakers.gamePath", gamePaths)
-      .select("gameMakers.gamePath", "makers.name"),
-    db("gameCategories")
-      .join("categories", "gameCategories.categoryId", "categories.id")
-      .whereIn("gameCategories.gamePath", gamePaths)
-      .select("gameCategories.gamePath", "categories.name"),
-    db("gameTags")
-      .join("tags", "gameTags.tagId", "tags.id")
-      .whereIn("gameTags.gamePath", gamePaths)
-      .select("gameTags.gamePath", "tags.name"),
-  ]);
-
-  // gamePath별 그룹화
-  const groupByPath = (
-    rows: Array<{ gamePath: string; name: string }>,
-  ): Map<string, string[]> => {
-    const map = new Map<string, string[]>();
-    for (const r of rows) {
-      let arr = map.get(r.gamePath);
-      if (!arr) {
-        arr = [];
-        map.set(r.gamePath, arr);
-      }
-      arr.push(r.name);
-    }
-    return map;
-  };
-
-  const makerMap = groupByPath(
-    makers as Array<{ gamePath: string; name: string }>,
+/** 리네임 대상: 숨기지 않았고 수집 정보가 있는 게임 */
+function loadRenameTargets(): Promise<GameItem[]> {
+  return loadGameItems((q) =>
+    q.where("games.isHidden", false).whereNotNull("games.provider"),
   );
-  const categoryMap = groupByPath(
-    categories as Array<{ gamePath: string; name: string }>,
-  );
-  const tagMap = groupByPath(tags as Array<{ gamePath: string; name: string }>);
-
-  return games.map((g) => ({
-    ...g,
-    makers: makerMap.get(g.path) ?? [],
-    categories: categoryMap.get(g.path) ?? [],
-    tags: tagMap.get(g.path) ?? [],
-  }));
 }
 
 /**
@@ -163,10 +81,9 @@ const PROVIDER_ID_PREFIX: Record<string, string> = {
   vndb: "v",
 };
 
-function toTemplateContext(game: GameWithRelations): TemplateContext {
-  // publish_date는 Unix 타임스탬프(ms)로 저장됨
+function toTemplateContext(game: GameItem): TemplateContext {
   const publishDate = game.publishDate
-    ? new Date(Number(game.publishDate)).toISOString().slice(0, 10)
+    ? formatLocalDate(game.publishDate)
     : null;
   const publishYear = publishDate ? publishDate.slice(0, 4) : null;
 
@@ -175,13 +92,13 @@ function toTemplateContext(game: GameWithRelations): TemplateContext {
   const externalId =
     game.externalId && prefix && !game.externalId.startsWith(prefix)
       ? prefix + game.externalId
-      : game.externalId;
+      : (game.externalId ?? null);
 
   return {
     externalId,
     title: game.title,
     originalTitle: game.originalTitle,
-    translatedTitle: game.translatedTitle,
+    translatedTitle: game.translatedTitle ?? null,
     maker: game.makers[0] ?? null,
     makers: game.makers,
     category: game.categories[0] ?? null,
@@ -190,7 +107,7 @@ function toTemplateContext(game: GameWithRelations): TemplateContext {
     publishYear,
     tag: game.tags[0] ?? null,
     tags: game.tags,
-    provider: game.provider,
+    provider: game.provider ?? null,
   };
 }
 
@@ -248,7 +165,7 @@ export async function previewRenameHandler(
 ): Promise<{ items: RenamePreviewItem[] }> {
   const { template } = payload;
 
-  const games = await loadGamesWithRelations();
+  const games = await loadRenameTargets();
 
   // 템플릿 적용 및 미리보기 아이템 생성
   const items: PreviewItemInternal[] = games.map((game) => {
@@ -267,7 +184,7 @@ export async function previewRenameHandler(
       path: game.path,
       currentName,
       newName: displayName,
-      thumbnail: game.thumbnail ? toAbsolutePath(game.thumbnail) : null,
+      thumbnail: game.thumbnail,
       source: game.source,
       isCompressFile: Boolean(game.isCompressFile),
       status,

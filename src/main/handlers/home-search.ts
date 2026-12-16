@@ -18,35 +18,22 @@ import {
   suggestFieldNames,
   suggestFlagValues,
 } from "../lib/search-query/index.js";
+import { countGames, loadGameItems } from "../services/game-items.js";
 import { getOfflineLibraryPaths } from "../services/library-paths.js";
 import {
   DEFAULT_TITLE_DISPLAY_PRIORITY,
   getTranslationSettings,
+  type TitleDisplayMode,
 } from "../store.js";
 import {
   validateDirectoryPath,
   validateSearchQuery,
 } from "../utils/validator.js";
 import { createLogger } from "../utils/logger.js";
+import { applySearchTree } from "./home-search-compile.js";
+import { buildTitleOrderParts } from "./home-utils.js";
 
 const log = createLogger("Search");
-import { access } from "fs/promises";
-
-async function pathExists(p: string): Promise<boolean> {
-  try {
-    await access(p);
-    return true;
-  } catch {
-    return false;
-  }
-}
-import { applySearchTree } from "./home-search-compile.js";
-import {
-  buildGameItems,
-  buildTitleOrderParts,
-  leftJoinUserGameData,
-  loadRelationsAndGroup,
-} from "./home-utils.js";
 
 type SearchQuery = IpcRendererEventMap["searchGames"]["searchQuery"];
 
@@ -108,20 +95,10 @@ function applyFiltersAndSearch(
   return applySearchTree(query, tree);
 }
 
-/**
- * 게임 검색 (IPC와 MCP가 공유하는 본문)
- */
-export async function searchGames(
-  payload: IpcRendererEventMap["searchGames"],
-): Promise<IpcMainEventMap["searchedGames"]> {
-  const { sourcePaths, searchQuery } = payload;
-
-  // 검색어 유효성 검증
-  if (searchQuery.query) {
-    validateSearchQuery(searchQuery.query);
-  }
-
-  // 오프라인 경로는 존재 여부 검증 우회
+/** 오프라인 지정 경로는 연결 여부와 상관없이 포함, 나머지는 존재하는 폴더만 */
+async function resolveSearchablePaths(
+  sourcePaths: string[],
+): Promise<string[]> {
   const offlinePaths = await getOfflineLibraryPaths();
   const validPaths: string[] = [];
   for (const p of sourcePaths) {
@@ -136,45 +113,17 @@ export async function searchGames(
       // 유효하지 않은 경로는 제외
     }
   }
+  return validPaths;
+}
 
-  // 기본 쿼리 빌더
-  let query = leftJoinUserGameData(db("games"))
-    .whereIn("games.source", validPaths)
-    .select(
-      "games.path",
-      "games.title",
-      "games.originalTitle",
-      "games.source",
-      "games.thumbnail",
-      "games.executablePath",
-      "games.isCompressFile",
-      "games.hasExecutable",
-      "games.publishDate",
-      "games.externalRating",
-      "games.externalReviewCount",
-      "games.downloadCount",
-      "games.sizeBytes",
-      "games.isHidden",
-      "games.provider",
-      "games.externalId",
-      "games.createdAt",
-      "games.updatedAt",
-      "games.translatedTitle",
-      "games.translationSource",
-      "userGameData.isFavorite",
-      "userGameData.isClear",
-      "userGameData.lastPlayedAt",
-      "userGameData.rating",
-      "userGameData.totalPlayTime",
-    );
-
-  const { sortBy, sortOrder } = searchQuery;
-  const applied = applyFiltersAndSearch(query, searchQuery);
-  query = applied.query;
-  const textSearchTerm = applied.textTerm;
-
-  // 정렬 적용
-  const order = sortOrder === "asc" ? "asc" : "desc";
+/** 제목 정렬 우선순위는 비동기 설정이라 호출 전에 읽어 넘긴다 */
+function applySort(
+  query: Knex.QueryBuilder,
+  searchQuery: SearchQuery,
+  textSearchTerm: string | undefined,
+  titlePriority: TitleDisplayMode[],
+): Knex.QueryBuilder {
+  const order = searchQuery.sortOrder === "asc" ? "asc" : "desc";
 
   // 제목 매칭 게임을 경로로만 매칭된 게임보다 앞에 정렬 (그룹 내에서는 기존 정렬 유지)
   if (textSearchTerm) {
@@ -184,15 +133,12 @@ export async function searchGames(
     );
   }
 
-  switch (sortBy) {
-    case "title": {
-      const priority =
-        (await getTranslationSettings()).titleDisplayPriority ??
-        DEFAULT_TITLE_DISPLAY_PRIORITY;
-      const orderExpr = buildTitleOrderParts(priority);
-      query = query.orderByRaw(`${orderExpr} ${order}`);
+  switch (searchQuery.sortBy) {
+    case "title":
+      query = query.orderByRaw(
+        `${buildTitleOrderParts(titlePriority)} ${order}`,
+      );
       break;
-    }
     case "publishDate":
       query = query.orderByRaw(`publish_date IS NULL, publish_date ${order}`);
       break;
@@ -240,18 +186,37 @@ export async function searchGames(
       );
       break;
     default:
-      query = query.orderBy("title", "asc");
+      query = query.orderBy("games.title", "asc");
   }
 
-  // 페이지네이션 파라미터 설정
+  return query;
+}
+
+/**
+ * 게임 검색 (IPC와 MCP가 공유하는 본문)
+ */
+export async function searchGames(
+  payload: IpcRendererEventMap["searchGames"],
+): Promise<IpcMainEventMap["searchedGames"]> {
+  const { sourcePaths, searchQuery } = payload;
+
+  if (searchQuery.query) {
+    validateSearchQuery(searchQuery.query);
+  }
+
+  const validPaths = await resolveSearchablePaths(sourcePaths);
+  const titlePriority =
+    searchQuery.sortBy === "title"
+      ? ((await getTranslationSettings()).titleDisplayPriority ??
+        DEFAULT_TITLE_DISPLAY_PRIORITY)
+      : DEFAULT_TITLE_DISPLAY_PRIORITY;
+  const filtered = (q: Knex.QueryBuilder) =>
+    applyFiltersAndSearch(q.whereIn("games.source", validPaths), searchQuery);
+
   const offset = searchQuery.offset ?? 0;
   const limit = searchQuery.limit ?? 20;
 
-  // 전체 개수 조회 (복제해서)
-  const countQuery = query.clone();
-  const totalCountResult = (await countQuery.count("* as count").first()) as
-    { count: bigint } | undefined;
-  const totalCount = Number(totalCountResult?.count ?? 0);
+  const totalCount = await countGames((q) => filtered(q).query);
 
   // 타이틀바용 전체 등록 개수는 검색 조건 및 라이브러리 선택과 분리한다.
   const libraryTotalCountResult = (await db("games")
@@ -259,35 +224,19 @@ export async function searchGames(
     .first()) as { count: number } | undefined;
   const libraryTotalCount = Number(libraryTotalCountResult?.count ?? 0);
 
-  // 페이지네이션 적용하여 게임 목록 조회
-  const games = await query.offset(offset).limit(limit);
+  const games = await loadGameItems((q) => {
+    const { query, textTerm } = filtered(q);
+    return applySort(query, searchQuery, textTerm, titlePriority)
+      .offset(offset)
+      .limit(limit);
+  });
 
-  // 관계 데이터 조회 및 그룹화
-  const gamePaths = games.map((g) => g.path);
-  const relations = await loadRelationsAndGroup(gamePaths);
-
-  // GameItem으로 변환
-  const plainGames = buildGameItems(games, relations);
-
-  // 오프라인 경로 중 현재 연결되지 않은 경로 계산
-  const existsResults = await Promise.all(
-    offlinePaths.map((p) => pathExists(p)),
-  );
-  const unavailableOfflinePaths = offlinePaths.filter(
-    (_, i) => !existsResults[i],
-  );
-
-  // 각 게임에 isOffline 필드 설정
-  for (const game of plainGames) {
-    game.isOffline = unavailableOfflinePaths.some(
-      (p) => p.toLowerCase() === game.source.toLowerCase(),
-    );
-  }
-
-  // 더 로드할 데이터가 있는지 확인
-  const hasMore = offset + limit < totalCount;
-
-  return { games: plainGames, totalCount, libraryTotalCount, hasMore };
+  return {
+    games,
+    totalCount,
+    libraryTotalCount,
+    hasMore: offset + limit < totalCount,
+  };
 }
 
 /**
@@ -309,98 +258,23 @@ export async function getRandomGameHandler(
 ): Promise<IpcMainEventMap["randomGame"]> {
   const { sourcePaths, searchQuery } = payload;
 
-  // 오프라인 경로는 존재 여부 검증 우회
-  const offlinePaths = await getOfflineLibraryPaths();
-  const validPaths: string[] = [];
-  for (const p of sourcePaths) {
-    if (offlinePaths.some((op) => op.toLowerCase() === p.toLowerCase())) {
-      validPaths.push(p);
-      continue;
-    }
-    try {
-      await validateDirectoryPath(p);
-      validPaths.push(p);
-    } catch {
-      // 유효하지 않은 경로는 제외
-    }
-  }
+  const validPaths = await resolveSearchablePaths(sourcePaths);
+  const filter = (q: Knex.QueryBuilder) =>
+    applyFiltersAndSearch(q.whereIn("games.source", validPaths), searchQuery)
+      .query;
 
-  // 기본 쿼리 빌더
-  let query = leftJoinUserGameData(db("games"))
-    .whereIn("games.source", validPaths)
-    .select(
-      "games.path",
-      "games.title",
-      "games.originalTitle",
-      "games.source",
-      "games.thumbnail",
-      "games.executablePath",
-      "games.isCompressFile",
-      "games.hasExecutable",
-      "games.publishDate",
-      "games.externalRating",
-      "games.externalReviewCount",
-      "games.downloadCount",
-      "games.isHidden",
-      "games.provider",
-      "games.externalId",
-      "games.createdAt",
-      "games.translatedTitle",
-      "games.translationSource",
-      "userGameData.isFavorite",
-      "userGameData.isClear",
-      "userGameData.lastPlayedAt",
-      "userGameData.rating",
-    );
-
-  query = applyFiltersAndSearch(query, searchQuery).query;
-
-  // 전체 개수 조회
-  const countQuery = query.clone();
-  const totalCountResult = (await countQuery.count("* as count").first()) as
-    { count: bigint } | undefined;
-  const totalCount = Number(totalCountResult?.count ?? 0);
-
-  // 결과가 없으면 null 반환
+  const totalCount = await countGames(filter);
   if (totalCount === 0) {
     return { game: null };
   }
 
-  // 랜덤 위치 계산
+  // 정렬을 고정해야 offset이 매번 같은 게임을 가리킨다
   const randomOffset = Math.floor(Math.random() * totalCount);
-
-  // 랜덤 게임 1개 조회 (정렬은 title 기준으로 일관성 유지)
-  const games = await query
-    .orderBy("title", "asc")
-    .limit(1)
-    .offset(randomOffset);
-
-  if (games.length === 0) {
-    return { game: null };
-  }
-
-  // 관계 데이터 조회
-  const relations = await loadRelationsAndGroup([games[0].path]);
-
-  // GameItem으로 변환
-  const plainGames = buildGameItems(games, relations);
-
-  // 오프라인 경로 중 현재 연결되지 않은 경로 계산
-  const existsResults = await Promise.all(
-    offlinePaths.map((p) => pathExists(p)),
-  );
-  const unavailableOfflinePaths = offlinePaths.filter(
-    (_, i) => !existsResults[i],
+  const [game] = await loadGameItems((q) =>
+    filter(q).orderBy("games.title", "asc").limit(1).offset(randomOffset),
   );
 
-  // 각 게임에 isOffline 필드 설정
-  for (const game of plainGames) {
-    game.isOffline = unavailableOfflinePaths.some(
-      (p) => p.toLowerCase() === game.source.toLowerCase(),
-    );
-  }
-
-  return { game: plainGames[0] };
+  return { game: game ?? null };
 }
 
 // 앞부분 일치를 먼저 올려야 20개 제한에 정확히 맞는 값이 잘리지 않는다. raw SQL이라 컬럼은 snake_case

@@ -2,7 +2,7 @@
  * 게임 목록 및 실행 핸들러 — 배럴 re-export
  *
  * 분리된 모듈:
- * - home-utils.ts: 공통 유틸리티 (관계 데이터 조회, 정렬 구문, GameItem 변환)
+ * - home-utils.ts: 공통 유틸리티 (정렬 구문, 유저 데이터 조인)
  * - home-scan.ts: 폴더 스캔 및 목록 새로고침
  * - home-search.ts: 검색, 필터링, 랜덤, 자동완성
  * - home-game-control.ts: 게임 실행, 토글, 실행 제외 목록, 원본 사이트
@@ -11,11 +11,7 @@
  */
 
 // 공통 유틸리티
-export {
-  buildGameItems,
-  buildTitleOrderParts,
-  loadRelationsAndGroup,
-} from "./home-utils.js";
+export { buildTitleOrderParts } from "./home-utils.js";
 
 // 폴더 스캔 및 목록 새로고침
 export {

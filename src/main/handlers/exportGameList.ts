@@ -8,7 +8,6 @@
 import { dialog } from "electron";
 import type { IpcMainInvokeEvent } from "electron";
 import { writeFile } from "fs/promises";
-import { db } from "../db/db-manager.js";
 import type {
   GameItem,
   IpcMainEventMap,
@@ -19,12 +18,8 @@ import {
   exportColumnLabels,
   rowsToTsv,
 } from "../lib/export-format.js";
+import { loadGameItems } from "../services/game-items.js";
 import { wrapIpcHandler } from "../utils/ipc-wrapper.js";
-import {
-  buildGameItems,
-  leftJoinUserGameData,
-  loadRelationsAndGroup,
-} from "./home-utils.js";
 
 /** 오늘 날짜 → YYYYMMDD (기본 파일명용) */
 function formatToday(): string {
@@ -37,35 +32,7 @@ function formatToday(): string {
 
 /** 전체 게임 목록 조회 (숨김 포함, 제목 오름차순) */
 export async function getAllGamesForExport(): Promise<GameItem[]> {
-  const games = await leftJoinUserGameData(db("games")).select(
-    "games.path",
-    "games.title",
-    "games.originalTitle",
-    "games.source",
-    "games.thumbnail",
-    "games.executablePath",
-    "games.isCompressFile",
-    "games.hasExecutable",
-    "games.publishDate",
-    "games.externalRating",
-    "games.externalReviewCount",
-    "games.downloadCount",
-    "games.isHidden",
-    "games.provider",
-    "games.externalId",
-    "games.createdAt",
-    "games.updatedAt",
-    "games.translatedTitle",
-    "games.translationSource",
-    "userGameData.isFavorite",
-    "userGameData.isClear",
-    "userGameData.lastPlayedAt",
-    "userGameData.rating",
-    "userGameData.totalPlayTime",
-  );
-
-  const relations = await loadRelationsAndGroup(games.map((g) => g.path));
-  const items = buildGameItems(games, relations);
+  const items = await loadGameItems();
 
   // 제목 오름차순 (한글 정렬)
   items.sort((a, b) => a.title.localeCompare(b.title, "ko"));

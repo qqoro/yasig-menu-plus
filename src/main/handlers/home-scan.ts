@@ -40,11 +40,6 @@ import { createLogger } from "../utils/logger.js";
 
 const log = createLogger("Scan");
 import { runScanWorker } from "../workers/run-scan-worker.js";
-import {
-  buildGameItems,
-  leftJoinUserGameData,
-  loadRelationsAndGroup,
-} from "./home-utils.js";
 
 /**
  * 경로 존재 여부 비동기 확인
@@ -388,54 +383,8 @@ export const refreshListHandler = wrapIpcHandler(
     _event: IpcMainInvokeEvent,
     payload: IpcRendererEventMap["refreshList"],
   ): Promise<IpcMainEventMap["listRefreshed"]> => {
-    const { sourcePaths } = payload;
-
-    // 각 경로 스캔 (존재하지 않는 경로는 scanFolder가 스킵)
-    const { addedCount: totalAdded, deletedCount: totalDeleted } =
-      await scanLibraryPaths(sourcePaths);
-
-    // sourcePaths 중 존재하는 경로만 필터링
-    const sourcePathsExist = await Promise.all(
-      sourcePaths.map(async (p) => ({ p, exists: await pathExists(p) })),
-    );
-
-    // 스캔 후 다시 목록 로드
-    const games = await leftJoinUserGameData(db("games"))
-      .whereIn(
-        "games.source",
-        sourcePathsExist.filter((r) => r.exists).map((r) => r.p),
-      )
-      .where("games.isHidden", 0)
-      .orderBy("games.title", "asc")
-      .select(
-        "games.path",
-        "games.title",
-        "games.originalTitle",
-        "games.source",
-        "games.thumbnail",
-        "games.executablePath",
-        "games.isCompressFile",
-        "games.hasExecutable",
-        "games.publishDate",
-        "games.externalRating",
-        "games.externalReviewCount",
-        "games.translatedTitle",
-        "games.translationSource",
-        "userGameData.rating",
-      );
-
-    // 관계 데이터 조회 및 그룹화
-    const gamePaths = games.map((g) => g.path);
-    const relations = await loadRelationsAndGroup(gamePaths);
-
-    // GameItem으로 변환
-    const plainGames = buildGameItems(games, relations);
-
-    return {
-      games: plainGames,
-      addedCount: totalAdded,
-      deletedCount: totalDeleted,
-    };
+    // 존재하지 않는 경로는 scanFolder가 스킵, 목록은 렌더러가 캐시 무효화로 다시 받는다
+    return scanLibraryPaths(payload.sourcePaths);
   },
 );
 

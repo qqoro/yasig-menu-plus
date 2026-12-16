@@ -176,6 +176,33 @@ describe("findDuplicatesHandler — originalTitle 중복", () => {
   });
 });
 
+describe("findDuplicatesHandler — 날짜 필드", () => {
+  it("DB 날짜 값을 홈 목록과 같은 규칙으로 Date로 해석", async () => {
+    const publishMs = Date.UTC(2024, 5, 1, 12, 0);
+    for (const path of ["/games/date-a", "/games/date-b"]) {
+      await seedGame(db, {
+        path,
+        originalTitle: "날짜 중복",
+        source: "/lib",
+        publishDate: publishMs,
+      });
+      // DEFAULT CURRENT_TIMESTAMP가 남기는 UTC 문자열 형식
+      await db.raw("UPDATE games SET created_at = ? WHERE path = ?", [
+        "2024-05-31 23:30:00",
+        path,
+      ]);
+    }
+
+    const result = await findDuplicatesHandler({} as any, undefined as any);
+    const game = result.groups[0].games[0];
+
+    expect(game.publishDate).toBeInstanceOf(Date);
+    expect(game.publishDate?.getTime()).toBe(publishMs);
+    expect(game.createdAt).toBeInstanceOf(Date);
+    expect(game.createdAt?.toISOString()).toBe("2024-05-31T23:30:00.000Z");
+  });
+});
+
 // ============================================
 // findDuplicatesHandler — externalId 그룹 우선
 // ============================================

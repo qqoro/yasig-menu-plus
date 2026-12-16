@@ -9,6 +9,7 @@
 import { shell } from "electron";
 import { stat, access, rm } from "fs/promises";
 import type { IpcMainInvokeEvent } from "electron";
+import type { Knex } from "knex";
 import { db } from "../db/db-manager.js";
 import type {
   DuplicateGroup,
@@ -18,8 +19,8 @@ import type {
   IpcRendererEventMap,
 } from "../events.js";
 import { deleteImage } from "../utils/downloader.js";
+import { loadGameItems } from "../services/game-items.js";
 import { toAbsolutePath } from "../utils/image-path.js";
-import { leftJoinUserGameData } from "./home-utils.js";
 import { createLogger } from "../utils/logger.js";
 
 const log = createLogger("Duplicates");
@@ -34,49 +35,6 @@ async function pathExists(p: string): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-/**
- * 관계 데이터 조회 및 맵 생성
- */
-async function loadRelationsAndGroup(gamePaths: string[]): Promise<{
-  makers: Map<string, string[]>;
-  categories: Map<string, string[]>;
-  tags: Map<string, string[]>;
-}> {
-  const [makers, categories, tags] = await Promise.all([
-    db("gameMakers")
-      .join("makers", "gameMakers.makerId", "makers.id")
-      .whereIn("gameMakers.gamePath", gamePaths)
-      .select("gameMakers.gamePath", "makers.name"),
-    db("gameCategories")
-      .join("categories", "gameCategories.categoryId", "categories.id")
-      .whereIn("gameCategories.gamePath", gamePaths)
-      .select("gameCategories.gamePath", "categories.name"),
-    db("gameTags")
-      .join("tags", "gameTags.tagId", "tags.id")
-      .whereIn("gameTags.gamePath", gamePaths)
-      .select("gameTags.gamePath", "tags.name"),
-  ]);
-
-  const groupByPath = (
-    relations: Array<{ gamePath: string; name: string }>,
-  ) => {
-    const map = new Map<string, string[]>();
-    for (const r of relations) {
-      if (!map.has(r.gamePath)) map.set(r.gamePath, []);
-      map.get(r.gamePath)!.push(r.name);
-    }
-    return map;
-  };
-
-  return {
-    makers: groupByPath(makers as Array<{ gamePath: string; name: string }>),
-    categories: groupByPath(
-      categories as Array<{ gamePath: string; name: string }>,
-    ),
-    tags: groupByPath(tags as Array<{ gamePath: string; name: string }>),
-  };
 }
 
 /**
@@ -98,81 +56,6 @@ async function getFileStats(filePath: string): Promise<{
     log.error(`파일 정보 조회 실패: ${filePath}`, error);
   }
   return { fileCreatedAt: null, fileModifiedAt: null };
-}
-
-/**
- * DB 결과를 GameItem으로 변환
- */
-async function buildGameItems(
-  games: Array<{
-    path: string;
-    title: string;
-    originalTitle: string;
-    source: string;
-    thumbnail: string | null;
-    executablePath: string | null;
-    isCompressFile: number | boolean;
-    hasExecutable?: number | boolean;
-    publishDate: Date | null;
-    isFavorite?: number | boolean;
-    isHidden?: number | boolean;
-    isClear?: number | boolean;
-    provider?: string | null;
-    externalId?: string | null;
-    lastPlayedAt?: Date | null;
-    createdAt?: Date | null;
-    translatedTitle?: string | null;
-    translationSource?: string | null;
-    rating?: number | null;
-    externalRating?: number | null;
-    externalReviewCount?: number | null;
-    downloadCount?: number | null;
-    totalPlayTime?: number;
-  }>,
-  relations: {
-    makers: Map<string, string[]>;
-    categories: Map<string, string[]>;
-    tags: Map<string, string[]>;
-  },
-): Promise<GameItem[]> {
-  const items = await Promise.all(
-    games.map(async (g) => {
-      const fileStats = await getFileStats(g.path);
-      return {
-        path: g.path,
-        title: g.title,
-        originalTitle: g.originalTitle,
-        source: g.source,
-        thumbnail: toAbsolutePath(g.thumbnail),
-        executablePath: g.executablePath || null,
-        isCompressFile: Boolean(g.isCompressFile),
-        hasExecutable:
-          g.hasExecutable !== undefined ? Boolean(g.hasExecutable) : true,
-        publishDate: g.publishDate || null,
-        translatedTitle: g.translatedTitle || null,
-        translationSource: g.translationSource || null,
-        rating: g.rating,
-        externalRating: g.externalRating ?? null,
-        externalReviewCount: g.externalReviewCount ?? null,
-        downloadCount: g.downloadCount ?? null,
-        isFavorite:
-          g.isFavorite !== undefined ? Boolean(g.isFavorite) : undefined,
-        isHidden: g.isHidden !== undefined ? Boolean(g.isHidden) : undefined,
-        isClear: g.isClear !== undefined ? Boolean(g.isClear) : undefined,
-        provider: g.provider || null,
-        externalId: g.externalId || null,
-        lastPlayedAt: g.lastPlayedAt || null,
-        createdAt: g.createdAt || null,
-        totalPlayTime: g.totalPlayTime,
-        fileCreatedAt: fileStats.fileCreatedAt,
-        fileModifiedAt: fileStats.fileModifiedAt,
-        makers: relations.makers.get(g.path) || [],
-        categories: relations.categories.get(g.path) || [],
-        tags: relations.tags.get(g.path) || [],
-      };
-    }),
-  );
-  return items;
 }
 
 /**
@@ -199,47 +82,17 @@ export async function findDuplicates(
   }
 
   // 모든 게임 조회 (숨김 포함)
-  let query = leftJoinUserGameData(db("games"));
-  if (excludedSources.length > 0) {
-    query = query.whereNotIn("games.source", excludedSources);
-  }
-  const games = await query
-    .select(
-      "games.path",
-      "games.title",
-      "games.originalTitle",
-      "games.source",
-      "games.thumbnail",
-      "games.executablePath",
-      "games.isCompressFile",
-      "games.hasExecutable",
-      "games.publishDate",
-      "games.externalRating",
-      "games.externalReviewCount",
-      "games.downloadCount",
-      "games.isHidden",
-      "games.provider",
-      "games.externalId",
-      "games.fingerprint",
-      "games.createdAt",
-      "games.translatedTitle",
-      "games.translationSource",
-      "userGameData.isFavorite",
-      "userGameData.isClear",
-      "userGameData.lastPlayedAt",
-      "userGameData.rating",
-      "userGameData.totalPlayTime",
-    )
-    .orderBy("games.createdAt", "asc");
+  const excludeSources = (q: Knex.QueryBuilder) =>
+    excludedSources.length > 0
+      ? q.whereNotIn("games.source", excludedSources)
+      : q;
+  const gameItems = await loadGameItems((q) =>
+    excludeSources(q).orderBy("games.createdAt", "asc"),
+  );
 
-  if (games.length === 0) {
+  if (gameItems.length === 0) {
     return { groups: [] };
   }
-
-  // 관계 데이터 조회
-  const gamePaths = games.map((g) => g.path);
-  const relations = await loadRelationsAndGroup(gamePaths);
-  const gameItems = await buildGameItems(games, relations);
 
   // 중복 그룹화
   const groups: DuplicateGroup[] = [];
@@ -274,13 +127,15 @@ export async function findDuplicates(
   }
 
   // 2. fingerprint 기준 그룹화 (이미 처리된 경로 제외)
-  // raw 결과에서 path → fingerprint 맵 생성
-  const fingerprintByPath = new Map<string, string>();
-  for (const g of games) {
-    if (g.fingerprint) {
-      fingerprintByPath.set(g.path, g.fingerprint);
-    }
-  }
+  const fingerprintRows: Array<{ path: string; fingerprint: string }> =
+    enabled.has("fingerprint")
+      ? await excludeSources(db("games"))
+          .whereNotNull("games.fingerprint")
+          .select("games.path", "games.fingerprint")
+      : [];
+  const fingerprintByPath = new Map(
+    fingerprintRows.map((r) => [r.path, r.fingerprint]),
+  );
 
   const fingerprintGroups = new Map<string, GameItem[]>();
   for (const game of gameItems) {
@@ -328,6 +183,15 @@ export async function findDuplicates(
       });
     }
   }
+
+  // 파일 정보는 화면에 나오는 중복 게임에만 조회 (전체 게임 stat은 느림)
+  await Promise.all(
+    groups.flatMap((group) =>
+      group.games.map(async (game) => {
+        Object.assign(game, await getFileStats(game.path));
+      }),
+    ),
+  );
 
   return { groups };
 }

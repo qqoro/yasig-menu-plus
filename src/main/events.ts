@@ -806,7 +806,6 @@ export interface IpcRendererEventMap {
 // Main → Renderer 페이로드
 export interface IpcMainEventMap {
   listRefreshed: {
-    games: GameItem[];
     addedCount: number;
     deletedCount: number;
   };

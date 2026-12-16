@@ -31,14 +31,9 @@ export function useRefreshGames() {
   return useMutation({
     mutationFn: async (sourcePaths: string[]) => {
       const paths = [...sourcePaths];
-      const result = await window.api.invoke("refreshList", {
+      return window.api.invoke("refreshList", {
         sourcePaths: paths,
       });
-      return result as {
-        games: GameItem[];
-        addedCount: number;
-        deletedCount: number;
-      };
     },
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
