@@ -18,9 +18,8 @@ import type {
   IpcMainEventMap,
   IpcRendererEventMap,
 } from "../events.js";
-import { deleteImage } from "../utils/downloader.js";
 import { loadGameItems } from "../services/game-items.js";
-import { toAbsolutePath } from "../utils/image-path.js";
+import { deleteGames } from "../services/game-removal.js";
 import { createLogger } from "../utils/logger.js";
 
 const log = createLogger("Duplicates");
@@ -231,7 +230,7 @@ export async function deleteGamesHandler(
 
   const gamesToDelete = await db("games")
     .whereIn("path", paths)
-    .select("path", "thumbnail", "title");
+    .select("path", "title");
 
   // 1. 실제 파일을 휴지통으로 이동 (복원 가능). 이미 없는 경로는 성공으로 본다
   const trashed: typeof gamesToDelete = [];
@@ -260,34 +259,11 @@ export async function deleteGamesHandler(
     return { deletedCount: 0, failed };
   }
 
+  // 2. 폴더를 지운 게임만 DB에서 삭제
   const trashedPaths = trashed.map((g) => g.path);
-
-  // 2. DB 삭제 전에 썸네일 및 이미지 경로 조회
-  const thumbnailsToDelete = trashed
-    .map((g) => g.thumbnail)
-    .filter((t): t is string => t !== null);
-
-  const imagesToDelete = await db("gameImages")
-    .whereIn("gamePath", trashedPaths)
-    .pluck("path");
-
-  // 3. 관계 데이터 삭제 (CASCADE로 자동 삭제되지만 명시적으로)
-  await db("gameMakers").whereIn("gamePath", trashedPaths).delete();
-  await db("gameCategories").whereIn("gamePath", trashedPaths).delete();
-  await db("gameTags").whereIn("gamePath", trashedPaths).delete();
-  await db("gameImages").whereIn("gamePath", trashedPaths).delete();
-  // playSessions는 user_game_data에 속하므로 보존
-
-  // 게임 레코드 삭제
-  const deletedCount = await db("games").whereIn("path", trashedPaths).delete();
-
-  // 4. 썸네일 및 이미지 파일 삭제 (상대 경로를 절대 경로로 변환)
-  for (const thumbnail of thumbnailsToDelete) {
-    await deleteImage(toAbsolutePath(thumbnail) ?? thumbnail);
-  }
-  for (const imagePath of imagesToDelete) {
-    await deleteImage(toAbsolutePath(imagePath) ?? imagePath);
-  }
+  const deletedCount = await deleteGames((q) =>
+    q.whereIn("path", trashedPaths),
+  );
 
   return { deletedCount, failed };
 }

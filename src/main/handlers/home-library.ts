@@ -10,13 +10,13 @@
 import type { IpcMainInvokeEvent } from "electron";
 import { access, stat } from "fs/promises";
 import { isAbsolute } from "path";
-import { db } from "../db/db-manager.js";
 import type { IpcMainEventMap, IpcRendererEventMap } from "../events.js";
 import {
   normalizePathAsync,
   resolvePathLexically,
 } from "../lib/normalize-path.js";
 import { isSameOrSubPath } from "../lib/path-contains.js";
+import { deleteGames } from "../services/game-removal.js";
 import { isJobRunning } from "../services/job-registry.js";
 import {
   addLibraryPath as addLibraryPathToDb,
@@ -27,8 +27,6 @@ import {
   removeLibraryPath as removeLibraryPathFromDb,
 } from "../services/library-paths.js";
 import { getLastRefreshedAt, setLastRefreshedAt } from "../store.js";
-import { deleteImage } from "../utils/downloader.js";
-import { toAbsolutePath } from "../utils/image-path.js";
 import { wrapIpcHandler } from "../utils/ipc-wrapper.js";
 import { createLogger } from "../utils/logger.js";
 import { validateDirectoryPath, ValidationError } from "../utils/validator.js";
@@ -127,44 +125,11 @@ export const removeLibraryPathHandler = wrapIpcHandler(
     // 디스크의 실제 대소문자를 다시 읽지 않는다. 폴더 대소문자가 바뀌었으면 저장된 source와 어긋나 게임이 남기 때문
     const normalizedPath = resolvePathLexically(payload.path);
 
-    const { deletedGameCount, filesToDelete } = await db.transaction(
-      async (trx) => {
-        // raw 조건이라 snake_case 컬럼명 그대로 사용
-        const gamesToDelete = await trx("games")
-          .whereRaw("source = ? COLLATE NOCASE", [normalizedPath])
-          .select("path", "thumbnail");
-        const gamePaths = gamesToDelete.map((g) => g.path);
-        if (gamePaths.length === 0) {
-          await removeLibraryPathFromDb(normalizedPath, trx);
-          return { deletedGameCount: 0, filesToDelete: [] as string[] };
-        }
-
-        const imagePaths: string[] = await trx("gameImages")
-          .whereIn("gamePath", gamePaths)
-          .pluck("path");
-
-        await trx("gameMakers").whereIn("gamePath", gamePaths).delete();
-        await trx("gameCategories").whereIn("gamePath", gamePaths).delete();
-        await trx("gameTags").whereIn("gamePath", gamePaths).delete();
-        await trx("gameImages").whereIn("gamePath", gamePaths).delete();
-        // userGameData는 보존 (같은 게임을 다시 등록하면 플레이 기록 복원)
-        await trx("games").whereIn("path", gamePaths).delete();
-        await removeLibraryPathFromDb(normalizedPath, trx);
-
-        const thumbnails = gamesToDelete
-          .map((g) => g.thumbnail)
-          .filter((t): t is string => t !== null);
-        return {
-          deletedGameCount: gamePaths.length,
-          filesToDelete: [...thumbnails, ...imagePaths],
-        };
-      },
+    const deletedGameCount = await deleteGames(
+      // raw 조건이라 snake_case 컬럼명 그대로 사용
+      (q) => q.whereRaw("source = ? COLLATE NOCASE", [normalizedPath]),
+      (trx) => removeLibraryPathFromDb(normalizedPath, trx),
     );
-
-    // 파일은 DB 커밋 뒤에 지운다 (롤백되면 파일만 사라지는 일이 없게)
-    for (const file of filesToDelete) {
-      await deleteImage(toAbsolutePath(file) ?? file);
-    }
 
     return { path: normalizedPath, deletedGameCount };
   },

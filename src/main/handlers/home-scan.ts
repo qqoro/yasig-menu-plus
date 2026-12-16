@@ -31,9 +31,8 @@ import {
   getOfflineLibraryPaths,
   updateLibraryScanHistory,
 } from "../services/library-paths.js";
+import { deleteGames } from "../services/game-removal.js";
 import { notifyNonGameContentSkipped } from "../services/non-game-hint.js";
-import { deleteImage } from "../utils/downloader.js";
-import { toAbsolutePath } from "../utils/image-path.js";
 import { wrapIpcHandler } from "../utils/ipc-wrapper.js";
 import { validateDirectoryPath } from "../utils/validator.js";
 import { createLogger } from "../utils/logger.js";
@@ -304,37 +303,10 @@ export async function scanFolder(sourcePath: string): Promise<{
     const deletedPaths = [...existingPaths].filter(
       (path) => !foundPaths.has(path),
     );
-    let deletedCount = 0;
-    if (deletedPaths.length > 0) {
-      // 삭제 전 썸네일 및 이미지 경로 조회 (파일 삭제용)
-      const gamesToDelete = await db("games")
-        .whereIn("path", deletedPaths)
-        .select("path", "thumbnail");
-      const thumbnailsToDelete = gamesToDelete
-        .map((g) => g.thumbnail)
-        .filter((t): t is string => t !== null);
-
-      const imagesToDelete = await db("gameImages")
-        .whereIn("gamePath", deletedPaths)
-        .pluck("path");
-
-      // 관계 데이터 먼저 삭제
-      await db("gameMakers").whereIn("gamePath", deletedPaths).delete();
-      await db("gameCategories").whereIn("gamePath", deletedPaths).delete();
-      await db("gameTags").whereIn("gamePath", deletedPaths).delete();
-      await db("gameImages").whereIn("gamePath", deletedPaths).delete();
-
-      // 게임 삭제 (userGameData는 의도적으로 보존 — 재스캔 시 플레이 시간·메모 등 복원용)
-      deletedCount = await db("games").whereIn("path", deletedPaths).delete();
-
-      // 실제 이미지 파일 삭제 (상대 경로를 절대 경로로 변환)
-      for (const thumbnail of thumbnailsToDelete) {
-        await deleteImage(toAbsolutePath(thumbnail) ?? thumbnail);
-      }
-      for (const imagePath of imagesToDelete) {
-        await deleteImage(toAbsolutePath(imagePath) ?? imagePath);
-      }
-    }
+    const deletedCount =
+      deletedPaths.length > 0
+        ? await deleteGames((q) => q.whereIn("path", deletedPaths))
+        : 0;
 
     // 스캔 완료 후 기록 업데이트 (DB에 있는 총 게임 수)
     const totalGames = (await db("games")
