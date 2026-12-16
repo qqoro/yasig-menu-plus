@@ -1057,6 +1057,145 @@ export interface IpcMainEventMap {
   };
 }
 
+/**
+ * invoke 채널별 반환 타입 — preload·렌더러의 invoke와 main의 registerIpc가 함께 쓴다
+ */
+export type IpcInvokeReturn = {
+  refreshList: IpcMainEventMap["listRefreshed"];
+  countUnmeasuredSize: IpcMainEventMap["unmeasuredSizeCount"];
+  playGame: IpcMainEventMap["gamePlayed"];
+  openFolder: void;
+  minimizeWindow: void;
+  maximizeWindow: void;
+  closeWindow: void;
+  selectFolder: IpcMainEventMap["selectFolder"];
+  selectFile: IpcMainEventMap["selectFile"];
+  selectProgram: IpcMainEventMap["selectProgram"];
+  runCollector: IpcMainEventMap["collectorDone"];
+  runAllCollectors: JobStartResult;
+  getNewCookie: string | undefined;
+  resolveBotBlock: void; // 봇 차단 해결 완료/취소
+  downloadThumbnail: IpcMainEventMap["thumbnailDone"];
+  deleteThumbnail: void;
+  searchGames: IpcMainEventMap["searchedGames"];
+  getRandomGame: IpcMainEventMap["randomGame"];
+  toggleFavorite: IpcMainEventMap["gameToggled"];
+  toggleHidden: IpcMainEventMap["gameToggled"];
+  toggleClear: IpcMainEventMap["gameToggled"];
+  getAutocompleteSuggestions: IpcMainEventMap["autocompleteSuggestions"];
+  getGameDetail: IpcMainEventMap["gameDetail"];
+  openOriginalSite: void;
+  updateGameMetadata: IpcMainEventMap["gameMetadataUpdated"];
+  updateRating: IpcMainEventMap["ratingUpdated"];
+  addMaker: IpcMainEventMap["makerAdded"];
+  removeMaker: IpcMainEventMap["makerRemoved"];
+  addCategory: IpcMainEventMap["categoryAdded"];
+  removeCategory: IpcMainEventMap["categoryRemoved"];
+  addTag: IpcMainEventMap["tagAdded"];
+  removeTag: IpcMainEventMap["tagRemoved"];
+  setThumbnailFromUrl: IpcMainEventMap["thumbnailSet"];
+  setThumbnailFromFile: IpcMainEventMap["thumbnailSet"];
+  hideThumbnail: IpcMainEventMap["thumbnailHidden"];
+  cleanUnusedThumbnails: IpcMainEventMap["unusedThumbnailsCleaned"];
+  setExecutablePath: IpcMainEventMap["executablePathSet"];
+  selectExecutableFile: IpcMainEventMap["executableFileSelected"];
+  getExcludedExecutables: IpcMainEventMap["excludedExecutables"];
+  addExcludedExecutable: IpcMainEventMap["excludedExecutableAdded"];
+  removeExcludedExecutable: IpcMainEventMap["excludedExecutableRemoved"];
+  getLibraryPaths: IpcMainEventMap["libraryPaths"];
+  addLibraryPath: IpcMainEventMap["libraryPathAdded"];
+  removeLibraryPath: IpcMainEventMap["libraryPathRemoved"];
+  toggleLibraryPathVisibility: IpcMainEventMap["libraryPathVisibilityToggled"];
+  getDisabledLibraryPaths: IpcMainEventMap["disabledLibraryPaths"];
+  setAllLibraryPathsDisabled: IpcMainEventMap["allLibraryPathsDisabledSet"];
+  toggleLibraryPathOffline: IpcMainEventMap["libraryPathOfflineToggled"];
+  getOfflineLibraryPaths: IpcMainEventMap["offlineLibraryPaths"];
+  translateTitle: IpcMainEventMap["translationDone"];
+  translateAllTitles: JobStartResult;
+  getTranslationSettings: IpcMainEventMap["translationSettings"];
+  setTranslationSettings: void;
+  getJobStatus: IpcMainEventMap["jobStatusChanged"];
+  getRunningGames: IpcMainEventMap["runningGamesChanged"];
+  runFullSync: JobStartResult;
+  lastRefreshedSet: void;
+  lastRefreshedGet: IpcMainEventMap["lastRefreshedLoaded"];
+  getLibraryScanHistory: IpcMainEventMap["libraryScanHistory"];
+  getAllLibraryScanHistory: IpcMainEventMap["allLibraryScanHistory"];
+  autoScanDone: IpcMainEventMap["autoScanDone"];
+  getAllSettings: IpcMainEventMap["allSettings"];
+  updateSettings: IpcMainEventMap["settingsUpdated"];
+  getGameImages: IpcMainEventMap["gameImagesLoaded"];
+  addGameImageFromUrl: IpcMainEventMap["gameImagesAdded"];
+  addGameImagesFromFiles: IpcMainEventMap["gameImagesAdded"];
+  deleteGameImage: void;
+  setThumbnailFromImage: void;
+  migrateThumbnails: IpcMainEventMap["thumbnailsMigrated"];
+  getPlayTime: IpcMainEventMap["playTimeLoaded"];
+  getPlaySessions: IpcMainEventMap["playSessionsLoaded"];
+
+  // 자동 업데이트 관련
+  checkForUpdate: { isPortable: boolean };
+  downloadUpdate: void;
+  installUpdate: void;
+  getAutoUpdateSettings: { settings: { checkOnStartup: boolean } };
+  setAutoUpdateSettings: { settings: { checkOnStartup: boolean } };
+
+  // 다중 선택 일괄 조작
+  batchToggleGames: IpcMainEventMap["batchToggled"];
+
+  // 중복 게임 관리
+  findDuplicates: IpcMainEventMap["duplicatesFound"];
+  deleteGames: IpcMainEventMap["gamesDeleted"];
+
+  // 치트 플러그인 관련
+  detectRpgMaker: { isRpgMaker: boolean; version: "mv" | "mz" | null };
+  playGameWithCheat: IpcMainEventMap["gamePlayedWithCheat"];
+
+  // 체인지로그 관련
+  getChangelog: IpcMainEventMap["changelogResult"];
+
+  // 데이터 폴더 열기
+  openDataFolder: IpcMainEventMap["dataFolderOpened"];
+  convertImagesToWebp: IpcMainEventMap["imagesConvertedToWebp"];
+
+  // 대시보드 통계
+  getDashboardStats: IpcMainEventMap["dashboardStats"];
+  getLibraryStorageSize: IpcMainEventMap["libraryStorageSize"];
+
+  // 디버그 데이터 내보내기
+  exportDebugData: IpcMainEventMap["debugDataExported"];
+
+  // 게임 목록 내보내기
+  exportGameList: IpcMainEventMap["gameListExported"];
+  getGameExportPreview: IpcMainEventMap["exportPreviewLoaded"];
+
+  // 목록 대조
+  checkGameList: IpcMainEventMap["gameListChecked"];
+  fetchListCheckPreview: IpcMainEventMap["listCheckPreviewFetched"];
+  fetchListCheckImage: IpcMainEventMap["listCheckImageFetched"];
+
+  // GitHub 이슈 열기
+  openGitHubIssue: IpcMainEventMap["gitHubIssueOpened"];
+
+  // 버그 제보·건의
+  submitFeedback: IpcMainEventMap["feedbackSubmitted"];
+
+  // 도움말 조회 이력 관련
+  getViewedHelpCards: IpcMainEventMap["viewedHelpCards"];
+  markHelpCardsViewed: IpcMainEventMap["helpCardsViewed"];
+
+  // 파일명 관리
+  previewRename: IpcMainEventMap["renamePreviewed"];
+  executeRename: IpcMainEventMap["renameExecuted"];
+
+  // AI 연동(MCP 서버)
+  getMcpStatus: IpcMainEventMap["mcpStatus"];
+};
+
+/** 채널의 반환 타입 (enum 멤버를 넘겨도 문자열 값으로 찾는다) */
+export type IpcInvokeReturnOf<C extends string> =
+  `${C}` extends keyof IpcInvokeReturn ? IpcInvokeReturn[`${C}`] : never;
+
 // 대시보드 통계
 export interface DashboardStats {
   overview: {

@@ -4,6 +4,7 @@
  * 모든 IPC 핸들러를 try/catch로 감싸 에러 로깅 + reject 처리.
  * 에러 원인을 electron-log에 기록하여 사용자 불만 접수 시 원인 파악 가능.
  */
+import type { IpcInvokeReturnOf } from "../events.js";
 import { createLogger } from "./logger.js";
 
 const log = createLogger("IPC");
@@ -65,10 +66,14 @@ export function wrapIpcHandler<TArgs, TReturn>(
  *
  * electron을 직접 import하지 않고 ipcMain을 받는다 (electron을 모킹하지 않는 테스트에서도 이 모듈을 불러올 수 있게).
  */
-export function registerIpc(
+export function registerIpc<C extends string>(
   ipc: { handle: (channel: string, listener: IpcListener) => void },
-  channel: string,
-  listener: IpcListener,
+  channel: C,
+  // 반환 타입을 events.ts의 IpcInvokeReturn과 맞춰, 선언과 다른 값을 돌려주면 컴파일 오류가 나게 한다
+  listener: (
+    event: Electron.IpcMainInvokeEvent,
+    ...args: any[]
+  ) => IpcInvokeReturnOf<C> | Promise<IpcInvokeReturnOf<C>>,
 ): void {
   const alreadyWrapped = (listener as unknown as Record<symbol, unknown>)[
     WRAPPED
