@@ -11,6 +11,7 @@ import { addHiddenTag, removeHiddenTag, splitTags } from "../lib/hidden-tags";
 import { queryKeys } from "../queryKeys";
 import type { HiddenTagSettings } from "../types";
 import { useAllSettings, useUpdateSettings } from "./useAllSettings";
+import { invoke } from "../lib/ipc";
 
 const DEFAULT_SETTINGS: HiddenTagSettings = { hideAll: false, tags: [] };
 
@@ -74,7 +75,7 @@ export function useTagSuggestions(query: Ref<string>) {
   return useQuery({
     queryKey: queryKeys.autocomplete.hiddenTagSuggestions(trimmed),
     queryFn: async () => {
-      const result = await window.api.invoke("getAutocompleteSuggestions", {
+      const result = await invoke("getAutocompleteSuggestions", {
         prefix: "tag",
         query: trimmed.value,
       });

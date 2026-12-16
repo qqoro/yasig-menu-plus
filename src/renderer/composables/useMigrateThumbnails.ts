@@ -5,6 +5,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/vue-query";
 import { invalidateGameImagePaths } from "../lib/query-invalidation";
+import { invoke } from "../lib/ipc";
 
 /**
  * 마이그레이션 결과 타입
@@ -22,7 +23,7 @@ export function useMigrateThumbnails() {
   const queryClient = useQueryClient();
   return useMutation<MigrationResult, Error, string>({
     mutationFn: async (sourceFolder: string) => {
-      const result = await window.api.invoke("migrateThumbnails", {
+      const result = await invoke("migrateThumbnails", {
         sourceFolder,
       });
       return result;

@@ -23,6 +23,7 @@ import { createEscapeMinimizer } from "./lib/keyboard";
 import { queryKeys } from "./queryKeys";
 import { useQueryClient } from "@tanstack/vue-query";
 import { useUIStore } from "./stores/uiStore";
+import { invoke } from "./lib/ipc";
 
 const log = createLogger("App");
 
@@ -110,7 +111,7 @@ function onGameSessionEnded(data: {
 onMounted(async () => {
   // 컬러 테마 초기화 (설정에서 불러오기)
   try {
-    const result = await window.api.invoke("getAllSettings");
+    const result = await invoke("getAllSettings");
     const colorTheme = result.settings.colorTheme ?? "default";
     initializeTheme(colorTheme, uiStore.isDark);
   } catch (error) {
@@ -169,7 +170,7 @@ onMounted(async () => {
           action: {
             label: "다운로드 페이지",
             onClick: async () => {
-              await window.api.invoke("downloadUpdate"); // AutoUpdater가 shell.openExternal 호출
+              await invoke("downloadUpdate"); // AutoUpdater가 shell.openExternal 호출
             },
           },
         });
@@ -229,7 +230,7 @@ onMounted(async () => {
       action: {
         label: "지금 재시작",
         onClick: async () => {
-          await window.api.invoke("installUpdate");
+          await invoke("installUpdate");
         },
       },
     });

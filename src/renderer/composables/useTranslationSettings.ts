@@ -6,6 +6,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { queryKeys } from "../queryKeys";
+import { invoke } from "../lib/ipc";
 
 /**
  * 제목 표시 우선순위 타입
@@ -29,7 +30,7 @@ export function useTranslationSettings() {
   return useQuery({
     queryKey: queryKeys.translationSettings.all,
     queryFn: async (): Promise<TranslationSettings> => {
-      const result = await window.api.invoke("getTranslationSettings");
+      const result = await invoke("getTranslationSettings");
       if (!result || typeof result !== "object" || !("settings" in result)) {
         throw new Error("Invalid translation settings response");
       }
@@ -51,7 +52,7 @@ export function useSetTranslationSettings() {
 
   return useMutation({
     mutationFn: async (settings: TranslationSettings) => {
-      return await window.api.invoke("setTranslationSettings", { settings });
+      return await invoke("setTranslationSettings", { settings });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({

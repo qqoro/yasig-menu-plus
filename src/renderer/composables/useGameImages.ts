@@ -6,6 +6,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import type { Ref } from "vue";
 import { queryKeys } from "../queryKeys";
+import { invoke } from "../lib/ipc";
 
 /**
  * 게임 이미지 목록 조회
@@ -16,7 +17,7 @@ export function useGameImages(gamePath: string | Ref<string>) {
     queryFn: async () => {
       const gamePathValue =
         typeof gamePath === "string" ? gamePath : gamePath.value;
-      const result = await window.api.invoke("getGameImages", {
+      const result = await invoke("getGameImages", {
         gamePath: gamePathValue,
       });
       return result.images;
@@ -53,7 +54,7 @@ export function useAddGameImageFromUrl() {
       gamePath: string;
       url: string;
       afterPath: string | null;
-    }) => window.api.invoke("addGameImageFromUrl", payload),
+    }) => invoke("addGameImageFromUrl", payload),
     onSuccess: (_, variables) => invalidate(variables.gamePath),
   });
 }
@@ -68,7 +69,7 @@ export function useAddGameImagesFromFiles() {
       gamePath: string;
       filePaths: string[];
       afterPath: string | null;
-    }) => window.api.invoke("addGameImagesFromFiles", payload),
+    }) => invoke("addGameImagesFromFiles", payload),
     onSuccess: (_, variables) => invalidate(variables.gamePath),
   });
 }
@@ -80,7 +81,7 @@ export function useDeleteGameImage() {
   const invalidate = useInvalidateGameImages();
   return useMutation({
     mutationFn: (payload: { gamePath: string; imagePath: string }) =>
-      window.api.invoke("deleteGameImage", payload),
+      invoke("deleteGameImage", payload),
     onSuccess: (_, variables) => invalidate(variables.gamePath),
   });
 }
@@ -92,7 +93,7 @@ export function useSetThumbnailFromImage() {
   const invalidate = useInvalidateGameImages();
   return useMutation({
     mutationFn: (payload: { gamePath: string; imagePath: string }) =>
-      window.api.invoke("setThumbnailFromImage", payload),
+      invoke("setThumbnailFromImage", payload),
     onSuccess: (_, variables) => invalidate(variables.gamePath),
   });
 }

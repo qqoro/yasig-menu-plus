@@ -10,6 +10,16 @@ export function invalidateGameAggregates(
   queryClient.invalidateQueries({ queryKey: queryKeys.autocomplete.all });
 }
 
+/** 게임 한 건이 바뀐 뒤 — 목록·집계와 그 게임의 상세 */
+export function invalidateGameChange(
+  queryClient: Pick<QueryClient, "invalidateQueries">,
+  path: string,
+): void {
+  queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
+  invalidateGameAggregates(queryClient);
+  queryClient.invalidateQueries({ queryKey: queryKeys.gameDetail(path) });
+}
+
 /** 이미지 파일 경로가 일괄로 바뀐 뒤 (WebP 변환·썸네일 가져오기) 옛 경로를 그리는 캐시 */
 export function invalidateGameImagePaths(
   queryClient: Pick<QueryClient, "invalidateQueries">,

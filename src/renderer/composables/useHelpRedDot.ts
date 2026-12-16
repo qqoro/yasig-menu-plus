@@ -6,6 +6,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { ALL_CARD_IDS } from "../lib/helpCardRegistry";
 import { queryKeys } from "../queryKeys";
+import { invoke } from "../lib/ipc";
 
 /**
  * 본 도움말 카드 목록 조회
@@ -14,7 +15,7 @@ export function useViewedHelpCards() {
   return useQuery({
     queryKey: queryKeys.helpRedDot.all,
     queryFn: async () => {
-      const result = (await window.api.invoke("getViewedHelpCards")) as {
+      const result = (await invoke("getViewedHelpCards")) as {
         cardIds: string[];
       };
       return result.cardIds;
@@ -29,7 +30,7 @@ export function useMarkHelpCardsViewed() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (cardIds: string[]) => {
-      return await window.api.invoke("markHelpCardsViewed", { cardIds });
+      return await invoke("markHelpCardsViewed", { cardIds });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.helpRedDot.all });

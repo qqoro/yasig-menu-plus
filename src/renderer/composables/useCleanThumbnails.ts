@@ -4,6 +4,7 @@
  */
 
 import { useMutation } from "@tanstack/vue-query";
+import { invoke } from "../lib/ipc";
 
 /**
  * 썸네일 정리 결과 타입
@@ -19,7 +20,7 @@ export interface CleanupResult {
 export function useCleanThumbnails() {
   return useMutation<CleanupResult, Error, void>({
     mutationFn: async () => {
-      const result = await window.api.invoke("cleanUnusedThumbnails");
+      const result = await invoke("cleanUnusedThumbnails");
       return result;
     },
   });

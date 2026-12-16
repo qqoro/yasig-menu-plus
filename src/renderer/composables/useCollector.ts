@@ -8,6 +8,7 @@ import { toast } from "vue-sonner";
 import { invalidateGameAggregates } from "../lib/query-invalidation";
 import { queryKeys } from "../queryKeys";
 import { JOB_BUSY_MESSAGE } from "./useAllInOneRefresh";
+import { invoke } from "../lib/ipc";
 
 /**
  * 단일 게임 컬렉터 실행 Mutation
@@ -22,7 +23,7 @@ export function useRunCollector() {
       gamePath: string;
       force?: boolean;
     }) => {
-      const result = await window.api.invoke("runCollector", {
+      const result = await invoke("runCollector", {
         gamePath,
         force: force ?? false,
       });
@@ -64,7 +65,7 @@ export function useRunCollector() {
 export function useRunAllCollectors() {
   return useMutation({
     mutationFn: async (force: boolean = false) => {
-      const result = await window.api.invoke("runAllCollectors", { force });
+      const result = await invoke("runAllCollectors", { force });
       if (!result.started) toast.warning(JOB_BUSY_MESSAGE);
       return result;
     },
@@ -84,7 +85,7 @@ export function useDownloadThumbnail() {
       gamePath: string;
       url: string;
     }) => {
-      const result = await window.api.invoke("downloadThumbnail", {
+      const result = await invoke("downloadThumbnail", {
         gamePath,
         url,
       });
@@ -110,7 +111,7 @@ export function useDeleteThumbnail() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (gamePath: string) => {
-      await window.api.invoke("deleteThumbnail", { gamePath });
+      await invoke("deleteThumbnail", { gamePath });
     },
     onSuccess: (_, gamePath) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
@@ -127,7 +128,7 @@ export function useDeleteThumbnail() {
 export function useGetNewCookie() {
   return useMutation({
     mutationFn: async () => {
-      const result = await window.api.invoke("getNewCookie");
+      const result = await invoke("getNewCookie");
       return result as string | undefined;
     },
   });

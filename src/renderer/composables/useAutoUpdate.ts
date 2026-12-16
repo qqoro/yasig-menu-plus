@@ -6,6 +6,7 @@
 
 import { useMutation } from "@tanstack/vue-query";
 import { onMounted, onUnmounted, ref, computed } from "vue";
+import { invoke } from "../lib/ipc";
 
 // 업데이트 상태 타입
 type UpdateStatus =
@@ -58,7 +59,7 @@ export function useAutoUpdate() {
   // 업데이트 확인 mutation
   const checkMutation = useMutation({
     mutationFn: async () => {
-      const result = await window.api.invoke("checkForUpdate");
+      const result = await invoke("checkForUpdate");
       isPortable.value = result.isPortable;
     },
   });
@@ -66,14 +67,14 @@ export function useAutoUpdate() {
   // 업데이트 다운로드 mutation
   const downloadMutation = useMutation({
     mutationFn: async () => {
-      await window.api.invoke("downloadUpdate");
+      await invoke("downloadUpdate");
     },
   });
 
   // 업데이트 설치 mutation
   const installMutation = useMutation({
     mutationFn: async () => {
-      await window.api.invoke("installUpdate");
+      await invoke("installUpdate");
     },
   });
 

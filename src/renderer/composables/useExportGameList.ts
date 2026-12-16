@@ -6,6 +6,7 @@
 import { useMutation, useQuery } from "@tanstack/vue-query";
 import type { Ref } from "vue";
 import type { ExportColumnId } from "@main/lib/export-columns";
+import { invoke } from "../lib/ipc";
 
 /**
  * 미리보기 게임 목록 조회 (제목순 상위 5개)
@@ -14,7 +15,7 @@ import type { ExportColumnId } from "@main/lib/export-columns";
 export function useGameExportPreview(enabled: Ref<boolean>) {
   return useQuery({
     queryKey: ["gameExportPreview"],
-    queryFn: () => window.api.invoke("getGameExportPreview"),
+    queryFn: () => invoke("getGameExportPreview"),
     enabled,
   });
 }
@@ -30,7 +31,7 @@ export function useExportGameList() {
       includeHeader: boolean;
     }) =>
       // 반응형 프록시 배열은 structured clone이 불가하므로 평범한 배열로 정화 (CLAUDE.md IPC 규칙)
-      window.api.invoke("exportGameList", {
+      invoke("exportGameList", {
         columns: [...payload.columns],
         includeHeader: payload.includeHeader,
       }),

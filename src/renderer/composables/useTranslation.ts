@@ -8,6 +8,7 @@ import { useMutation, useQueryClient } from "@tanstack/vue-query";
 import { toast } from "vue-sonner";
 import { queryKeys } from "../queryKeys";
 import { JOB_BUSY_MESSAGE } from "./useAllInOneRefresh";
+import { invoke } from "../lib/ipc";
 
 // 단일 게임 번역 뮤테이션
 export function useTranslateTitleMutation() {
@@ -15,7 +16,7 @@ export function useTranslateTitleMutation() {
 
   return useMutation({
     mutationFn: async (params: { path: string; force?: boolean }) => {
-      return await window.api.invoke("translateTitle", params);
+      return await invoke("translateTitle", params);
     },
     onSuccess: (_, variables) => {
       // 제목 번역으로 games와 gameDetail 무효화
@@ -38,7 +39,7 @@ export function useTranslateTitleMutation() {
 export function useTranslateAllTitlesMutation() {
   return useMutation({
     mutationFn: async (params: { force?: boolean }) => {
-      const result = await window.api.invoke("translateAllTitles", {
+      const result = await invoke("translateAllTitles", {
         force: params.force,
       });
       if (!result.started) toast.warning(JOB_BUSY_MESSAGE);

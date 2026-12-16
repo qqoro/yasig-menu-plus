@@ -17,6 +17,7 @@ import type { DuplicateGroup, DuplicateSearchOptions } from "../types";
 import { invalidateGameAggregates } from "../lib/query-invalidation";
 import { queryKeys } from "../queryKeys";
 import { useDeleteFailureStore } from "../stores/deleteFailureStore";
+import { invoke } from "../lib/ipc";
 
 /**
  * 중복 게임 그룹 조회 Query
@@ -26,7 +27,7 @@ export function useDuplicates(options: Ref<DuplicateSearchOptions>) {
     queryKey: queryKeys.duplicates.search(options),
     queryFn: async (): Promise<DuplicateGroup[]> => {
       // reactive 프록시는 IPC로 복제되지 않으므로 평범한 객체로 풀어서 보냄
-      const result = await window.api.invoke("findDuplicates", {
+      const result = await invoke("findDuplicates", {
         excludedSources: [...(options.value.excludedSources ?? [])],
         criteria: [...(options.value.criteria ?? [])],
       });
@@ -48,7 +49,7 @@ export function useDeleteGames() {
   return useMutation({
     // permanent: 휴지통을 거치지 않고 영구 삭제 (삭제 확인창의 체크박스 또는 실패 모달)
     mutationFn: async (vars: { paths: string[]; permanent: boolean }) => {
-      return await window.api.invoke("deleteGames", vars);
+      return await invoke("deleteGames", vars);
     },
     onSuccess: (data, vars) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.games.all });

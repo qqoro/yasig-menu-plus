@@ -6,6 +6,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { queryKeys } from "../queryKeys";
 import type { StoreSchema } from "../types";
+import { invoke } from "../lib/ipc";
 
 /**
  * 전체 설정 조회
@@ -14,7 +15,7 @@ export function useAllSettings() {
   return useQuery({
     queryKey: queryKeys.settings.all,
     queryFn: async (): Promise<StoreSchema> => {
-      const result = await window.api.invoke("getAllSettings");
+      const result = await invoke("getAllSettings");
       if (!result || typeof result !== "object" || !("settings" in result)) {
         throw new Error("Invalid settings response");
       }
@@ -32,7 +33,7 @@ export function useUpdateSettings() {
 
   return useMutation({
     mutationFn: async (settings: Partial<StoreSchema>) => {
-      return await window.api.invoke("updateSettings", { settings });
+      return await invoke("updateSettings", { settings });
     },
     onSuccess: (data: any) => {
       // 업데이트된 설정으로 캐시 갱신
@@ -54,7 +55,7 @@ export function useUpdateSettings() {
 export function useOpenDataFolder() {
   return useMutation({
     mutationFn: async () => {
-      return await window.api.invoke("openDataFolder");
+      return await invoke("openDataFolder");
     },
   });
 }

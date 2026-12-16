@@ -411,16 +411,11 @@ Tests are colocated (`*.test.ts` next to the module) and run against a **real in
 
 When adding new events:
 
-1. Define enum and types in `events.ts`
-2. Implement handler in `src/main/handlers/`
-3. Call from `src/renderer/`
+1. Define enum, payload, and the channel's return type in `events.ts` (`IpcRendererEventMap` + `IpcInvokeReturn`, the single return-type map shared by preload, renderer, and main)
+2. Implement handler in `src/main/handlers/` and register it with `registerIpc` — it type-checks the handler's return value against `IpcInvokeReturn`, and a channel missing from the map cannot be registered
+3. Call from `src/renderer/` through `invoke` from `src/renderer/lib/ipc.ts`
 
-**Never pass a Vue reactive value into `window.api.invoke` as-is.** IPC arguments go through the structured clone algorithm, and a reactive Proxy fails it with `An object could not be cloned.` (`DataCloneError`). The error surfaces only at runtime, inside the mutation/query, so type-check and lint never catch it. This keeps recurring:
-
-- Proxies hide in more places than `ref`/`reactive`: values read through a `computed`, props, Pinia state, and **vue-query `data`** (e.g. a field of `useAllSettings()` spread into an update payload).
-- `toRaw()` unwraps only the outer object; nested arrays and objects stay Proxies (see the `providers` comment in `useSearch.ts`). `structuredClone(proxy)` throws the same error, so it is not a fix either.
-- Build a plain payload at the call site: copy each nested array/object explicitly (`tags: [...current.tags]`, `{ ...toRaw(obj), list: toRaw(obj.list) }`).
-- When a composable sends user-editable state, add a test that asserts `expect(() => structuredClone(payload)).not.toThrow()` (pattern in `useRandomSelect.test.ts`).
+**Renderer code never calls `window.api.invoke` directly** — a test (`lib/__tests__/ipc.test.ts`) fails if it does. `invoke` deep-unwraps Vue reactive Proxies (`toPlain`) before the arguments cross IPC. IPC arguments go through the structured clone algorithm, and a Proxy fails it with `An object could not be cloned.` (`DataCloneError`) only at runtime, where type-check and lint never see it. Proxies hide in `computed` values, props, Pinia state, and vue-query `data`; `toRaw()` unwraps only the outer object and `structuredClone(proxy)` throws the same error, which is why this used to recur per call site. Pass values straight to `invoke`; do not hand-copy payloads or call `structuredClone` on them.
 
 ### Work Verification
 

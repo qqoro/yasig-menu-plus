@@ -22,6 +22,7 @@ import { computed, ref, toRaw, watch, type Ref } from "vue";
 import { invalidateGameAggregates } from "../lib/query-invalidation";
 import { queryKeys } from "../queryKeys";
 import type { GameItem, SearchQuery } from "../types";
+import { invoke } from "../lib/ipc";
 
 /**
  * 정규식 특수 문자 escape
@@ -231,10 +232,9 @@ export function useSearch(sourcePaths: () => string[]) {
         offset: pageParam,
         limit: 20, // 페이지당 20개
       };
-      const plainQuery = structuredClone(searchQueryObjWithPagination);
-      const result = await window.api.invoke("searchGames", {
-        sourcePaths: [...sourcePaths()],
-        searchQuery: plainQuery,
+      const result = await invoke("searchGames", {
+        sourcePaths: sourcePaths(),
+        searchQuery: searchQueryObjWithPagination,
       });
       return result as {
         games: GameItem[];
@@ -294,7 +294,7 @@ export function useSearch(sourcePaths: () => string[]) {
       }),
     ]) as unknown as readonly unknown[],
     queryFn: async () => {
-      const result = await window.api.invoke("searchGames", {
+      const result = await invoke("searchGames", {
         sourcePaths: [...sourcePaths()],
         searchQuery: {
           query: specialOnlyQuery.value || undefined,
@@ -315,7 +315,7 @@ export function useSearch(sourcePaths: () => string[]) {
   // 즐겨찾기 토글 mutation
   const favoriteMutation = useMutation({
     mutationFn: async (path: string) => {
-      const result = await window.api.invoke("toggleFavorite", { path });
+      const result = await invoke("toggleFavorite", { path });
       return result as { path: string; field: string; value: boolean };
     },
     onSuccess: () => {
@@ -328,7 +328,7 @@ export function useSearch(sourcePaths: () => string[]) {
   // 숨김 토글 mutation
   const hiddenMutation = useMutation({
     mutationFn: async (path: string) => {
-      const result = await window.api.invoke("toggleHidden", { path });
+      const result = await invoke("toggleHidden", { path });
       return result as { path: string; field: string; value: boolean };
     },
     onSuccess: () => {
@@ -341,7 +341,7 @@ export function useSearch(sourcePaths: () => string[]) {
   // 클리어 토글 mutation
   const clearMutation = useMutation({
     mutationFn: async (path: string) => {
-      const result = await window.api.invoke("toggleClear", { path });
+      const result = await invoke("toggleClear", { path });
       return result as { path: string; field: string; value: boolean };
     },
     onSuccess: () => {
@@ -358,7 +358,7 @@ export function useSearch(sourcePaths: () => string[]) {
       field: "is_favorite" | "is_hidden" | "is_clear";
       value: boolean;
     }) => {
-      const result = await window.api.invoke("batchToggleGames", params);
+      const result = await invoke("batchToggleGames", params);
       return result as { field: string; updatedCount: number };
     },
     onSuccess: () => {

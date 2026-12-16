@@ -8,6 +8,7 @@ import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { onMounted, onUnmounted } from "vue";
 import type { McpStatus } from "../../main/events.js";
 import { queryKeys } from "../queryKeys";
+import { invoke } from "../lib/ipc";
 
 export function useMcpStatus() {
   const queryClient = useQueryClient();
@@ -27,7 +28,7 @@ export function useMcpStatus() {
   return useQuery({
     queryKey: queryKeys.mcpStatus.all,
     queryFn: async (): Promise<McpStatus> => {
-      return await window.api.invoke("getMcpStatus");
+      return await invoke("getMcpStatus");
     },
     staleTime: Infinity, // 이벤트로만 갱신
   });

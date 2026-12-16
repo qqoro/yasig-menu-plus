@@ -8,6 +8,7 @@
 import { useQueryClient } from "@tanstack/vue-query";
 import { onMounted, onUnmounted } from "vue";
 import type { ExternalDataChangedPayload } from "../../main/events.js";
+import { invalidateGameAggregates } from "../lib/query-invalidation";
 import { queryKeys } from "../queryKeys";
 
 export function useExternalChangeListener() {
@@ -15,9 +16,7 @@ export function useExternalChangeListener() {
 
   function invalidateGames(paths?: string[]) {
     queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
-    queryClient.invalidateQueries({ queryKey: queryKeys.duplicates.all });
-    queryClient.invalidateQueries({ queryKey: queryKeys.autocomplete.all });
-    queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+    invalidateGameAggregates(queryClient);
     if (paths && paths.length > 0) {
       for (const path of paths) {
         queryClient.invalidateQueries({ queryKey: queryKeys.gameDetail(path) });

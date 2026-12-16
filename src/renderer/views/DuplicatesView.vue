@@ -37,6 +37,7 @@ import {
   type DuplicateCriterion,
 } from "../stores/duplicatesFilterStore";
 import type { DuplicateSearchOptions, GameItem } from "../types";
+import { invoke } from "../lib/ipc";
 
 // 검사 범위·기준
 const filterStore = useDuplicatesFilterStore();
@@ -150,7 +151,7 @@ function formatDate(date: Date | string | null | undefined): string {
 
 // 폴더 열기
 function openFolder(path: string) {
-  window.api.invoke("openFolder", { path });
+  invoke("openFolder", { path });
 }
 
 // 선택된 게임 목록 (다이얼로그용)

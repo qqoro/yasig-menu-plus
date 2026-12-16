@@ -20,6 +20,7 @@ import { createLogger } from "../lib/logger";
 import { invalidateGameAggregates } from "../lib/query-invalidation";
 import { queryKeys } from "../queryKeys";
 import { toast } from "vue-sonner";
+import { invoke } from "../lib/ipc";
 
 const log = createLogger("Games");
 
@@ -31,7 +32,7 @@ export function useRefreshGames() {
   return useMutation({
     mutationFn: async (sourcePaths: string[]) => {
       const paths = [...sourcePaths];
-      return window.api.invoke("refreshList", {
+      return invoke("refreshList", {
         sourcePaths: paths,
       });
     },
@@ -63,8 +64,7 @@ export function useSizeSortNotice() {
     try {
       const { count } = await queryClient.fetchQuery({
         queryKey: [...queryKeys.games.all, "unmeasuredSize", paths],
-        queryFn: () =>
-          window.api.invoke("countUnmeasuredSize", { sourcePaths: paths }),
+        queryFn: () => invoke("countUnmeasuredSize", { sourcePaths: paths }),
         staleTime: 0,
       });
       if (count === 0) return;
@@ -96,7 +96,7 @@ export function useSizeSortNotice() {
 export function usePlayGame() {
   return useMutation({
     mutationFn: async (path: string) => {
-      const result = await window.api.invoke("playGame", { path });
+      const result = await invoke("playGame", { path });
       return (result as { executablePath: string }).executablePath;
     },
   });
@@ -108,7 +108,7 @@ export function usePlayGame() {
 export function useOpenFolder() {
   return useMutation({
     mutationFn: async (path: string) => {
-      await window.api.invoke("openFolder", { path });
+      await invoke("openFolder", { path });
     },
   });
 }
@@ -149,7 +149,7 @@ export function useAutocompleteSuggestions(
       if (!p) {
         return { prefix: "", query: q, suggestions: [] };
       }
-      const result = await window.api.invoke("getAutocompleteSuggestions", {
+      const result = await invoke("getAutocompleteSuggestions", {
         prefix: p,
         query: q,
       });
@@ -168,12 +168,7 @@ async function _getRandomGame(
   searchQuery: SearchQuery,
 ): Promise<{ game: GameItem | null }> {
   try {
-    const paths = [...sourcePaths];
-    const plainQuery = structuredClone(searchQuery);
-    const result = await window.api.invoke("getRandomGame", {
-      sourcePaths: paths,
-      searchQuery: plainQuery,
-    });
+    const result = await invoke("getRandomGame", { sourcePaths, searchQuery });
     return result as { game: GameItem | null };
   } catch (err) {
     log.error("랜덤 게임 가져오기 오류:", err);
@@ -200,16 +195,15 @@ export function useRandomGame(
     queryKey: [...queryKeys.randomGame.all, pathsValue, queryValue],
     queryFn: async () => {
       const paths = Array.isArray(sourcePaths)
-        ? [...sourcePaths]
-        : [...sourcePaths.value];
+        ? sourcePaths
+        : sourcePaths.value;
       const q =
         searchQuery instanceof Object && "value" in searchQuery
           ? searchQuery.value
           : searchQuery;
-      const plainQuery = structuredClone(q);
-      const result = await window.api.invoke("getRandomGame", {
+      const result = await invoke("getRandomGame", {
         sourcePaths: paths,
-        searchQuery: plainQuery,
+        searchQuery: q,
       });
       return result as { game: GameItem | null };
     },
@@ -229,9 +223,9 @@ export function useRandomGameMutation() {
       sourcePaths: string[];
       searchQuery: SearchQuery;
     }) => {
-      const result = await window.api.invoke("getRandomGame", {
-        sourcePaths: [...sourcePaths],
-        searchQuery: structuredClone(searchQuery),
+      const result = await invoke("getRandomGame", {
+        sourcePaths,
+        searchQuery,
       });
       return result as { game: GameItem | null };
     },

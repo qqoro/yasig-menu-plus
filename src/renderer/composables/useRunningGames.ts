@@ -13,11 +13,12 @@ import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { computed, onMounted, onUnmounted } from "vue";
 import type { RunningGame } from "../../main/events.js";
 import { queryKeys } from "../queryKeys";
+import { invoke } from "../lib/ipc";
 
 export function useRunningGames() {
   const query = useQuery({
     queryKey: queryKeys.runningGames.all,
-    queryFn: () => window.api.invoke("getRunningGames"),
+    queryFn: () => invoke("getRunningGames"),
     // 이벤트로 갱신되므로 다시 가져올 필요가 없다
     staleTime: Infinity,
   });

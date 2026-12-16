@@ -8,6 +8,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { queryKeys } from "../queryKeys";
+import { invoke } from "../lib/ipc";
 
 const THEME_CSS_ID = "theme-css";
 
@@ -60,7 +61,7 @@ export function useThemeSettings() {
   return useQuery({
     queryKey: queryKeys.themeSettings.all,
     queryFn: async () => {
-      const result = await window.api.invoke("getAllSettings");
+      const result = await invoke("getAllSettings");
       return {
         colorTheme: result.settings.colorTheme ?? "default",
       };
@@ -77,7 +78,7 @@ export function useSetTheme() {
 
   return useMutation({
     mutationFn: async (theme: string) => {
-      return await window.api.invoke("updateSettings", {
+      return await invoke("updateSettings", {
         settings: { colorTheme: theme },
       });
     },

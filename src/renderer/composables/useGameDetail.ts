@@ -5,9 +5,10 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import type { Ref } from "vue";
-import { invalidateGameAggregates } from "../lib/query-invalidation";
+import { invalidateGameChange } from "../lib/query-invalidation";
 import { queryKeys } from "../queryKeys";
 import type { GameDetailItem } from "../types";
+import { invoke } from "../lib/ipc";
 
 /**
  * 게임 상세 정보 조회
@@ -17,7 +18,7 @@ export function useGameDetail(path: string | Ref<string>) {
     queryKey: queryKeys.gameDetail(path),
     queryFn: async () => {
       const pathValue = typeof path === "string" ? path : path.value;
-      const result = await window.api.invoke("getGameDetail", {
+      const result = await invoke("getGameDetail", {
         path: pathValue,
       });
       return (result as { game: GameDetailItem | null }).game;
@@ -42,14 +43,10 @@ export function useUpdateMetadata() {
         memo?: string | null;
       };
     }) => {
-      return await window.api.invoke("updateGameMetadata", payload);
+      return await invoke("updateGameMetadata", payload);
     },
     onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
-      invalidateGameAggregates(queryClient);
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.gameDetail(variables.path),
-      });
+      invalidateGameChange(queryClient, variables.path);
     },
   });
 }
@@ -61,14 +58,10 @@ export function useUpdateRating() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: { path: string; rating: number | null }) => {
-      return await window.api.invoke("updateRating", payload);
+      return await invoke("updateRating", payload);
     },
     onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
-      invalidateGameAggregates(queryClient);
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.gameDetail(variables.path),
-      });
+      invalidateGameChange(queryClient, variables.path);
     },
   });
 }
@@ -80,14 +73,10 @@ export function useAddMaker() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: { path: string; name: string }) => {
-      return await window.api.invoke("addMaker", payload);
+      return await invoke("addMaker", payload);
     },
     onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
-      invalidateGameAggregates(queryClient);
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.gameDetail(variables.path),
-      });
+      invalidateGameChange(queryClient, variables.path);
     },
   });
 }
@@ -99,14 +88,10 @@ export function useRemoveMaker() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: { path: string; name: string }) => {
-      return await window.api.invoke("removeMaker", payload);
+      return await invoke("removeMaker", payload);
     },
     onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
-      invalidateGameAggregates(queryClient);
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.gameDetail(variables.path),
-      });
+      invalidateGameChange(queryClient, variables.path);
     },
   });
 }
@@ -118,14 +103,10 @@ export function useAddCategory() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: { path: string; name: string }) => {
-      return await window.api.invoke("addCategory", payload);
+      return await invoke("addCategory", payload);
     },
     onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
-      invalidateGameAggregates(queryClient);
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.gameDetail(variables.path),
-      });
+      invalidateGameChange(queryClient, variables.path);
     },
   });
 }
@@ -137,14 +118,10 @@ export function useRemoveCategory() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: { path: string; name: string }) => {
-      return await window.api.invoke("removeCategory", payload);
+      return await invoke("removeCategory", payload);
     },
     onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
-      invalidateGameAggregates(queryClient);
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.gameDetail(variables.path),
-      });
+      invalidateGameChange(queryClient, variables.path);
     },
   });
 }
@@ -156,14 +133,10 @@ export function useAddTag() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: { path: string; name: string }) => {
-      return await window.api.invoke("addTag", payload);
+      return await invoke("addTag", payload);
     },
     onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
-      invalidateGameAggregates(queryClient);
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.gameDetail(variables.path),
-      });
+      invalidateGameChange(queryClient, variables.path);
     },
   });
 }
@@ -175,14 +148,10 @@ export function useRemoveTag() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: { path: string; name: string }) => {
-      return await window.api.invoke("removeTag", payload);
+      return await invoke("removeTag", payload);
     },
     onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
-      invalidateGameAggregates(queryClient);
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.gameDetail(variables.path),
-      });
+      invalidateGameChange(queryClient, variables.path);
     },
   });
 }
@@ -194,13 +163,10 @@ export function useSetThumbnailFromUrl() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: { path: string; url: string }) => {
-      return await window.api.invoke("setThumbnailFromUrl", payload);
+      return await invoke("setThumbnailFromUrl", payload);
     },
     onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.gameDetail(variables.path),
-      });
+      invalidateGameChange(queryClient, variables.path);
     },
   });
 }
@@ -212,13 +178,10 @@ export function useSetThumbnailFromFile() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: { path: string; filePath: string }) => {
-      return await window.api.invoke("setThumbnailFromFile", payload);
+      return await invoke("setThumbnailFromFile", payload);
     },
     onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.gameDetail(variables.path),
-      });
+      invalidateGameChange(queryClient, variables.path);
     },
   });
 }
@@ -230,14 +193,11 @@ export function useHideThumbnail() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: { path: string }) => {
-      return await window.api.invoke("hideThumbnail", payload);
+      return await invoke("hideThumbnail", payload);
     },
     onSuccess: (_, variables) => {
       // 목록과 해당 게임 상세 쿼리 무효화
-      queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.gameDetail(variables.path),
-      });
+      invalidateGameChange(queryClient, variables.path);
     },
   });
 }
@@ -249,13 +209,11 @@ export function useToggleFavorite() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (path: string) => {
-      return await window.api.invoke("toggleFavorite", { path });
+      return await invoke("toggleFavorite", { path });
     },
     onSuccess: (_, path) => {
       // 목록과 해당 게임 상세 쿼리 무효화
-      queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
-      invalidateGameAggregates(queryClient);
-      queryClient.invalidateQueries({ queryKey: queryKeys.gameDetail(path) });
+      invalidateGameChange(queryClient, path);
     },
   });
 }
@@ -267,13 +225,11 @@ export function useToggleHidden() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (path: string) => {
-      return await window.api.invoke("toggleHidden", { path });
+      return await invoke("toggleHidden", { path });
     },
     onSuccess: (_, path) => {
       // 목록과 해당 게임 상세 쿼리 무효화
-      queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
-      invalidateGameAggregates(queryClient);
-      queryClient.invalidateQueries({ queryKey: queryKeys.gameDetail(path) });
+      invalidateGameChange(queryClient, path);
     },
   });
 }
@@ -285,13 +241,11 @@ export function useToggleClear() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (path: string) => {
-      return await window.api.invoke("toggleClear", { path });
+      return await invoke("toggleClear", { path });
     },
     onSuccess: (_, path) => {
       // 목록과 해당 게임 상세 쿼리 무효화
-      queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
-      invalidateGameAggregates(queryClient);
-      queryClient.invalidateQueries({ queryKey: queryKeys.gameDetail(path) });
+      invalidateGameChange(queryClient, path);
     },
   });
 }
@@ -303,7 +257,7 @@ export function usePlayGameMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (path: string) => {
-      const result = await window.api.invoke("playGame", { path });
+      const result = await invoke("playGame", { path });
       return (result as { executablePath: string }).executablePath;
     },
     onSuccess: (_, path) => {
@@ -320,7 +274,7 @@ export function usePlayGameMutation() {
 export function useOpenFolderMutation() {
   return useMutation({
     mutationFn: async (path: string) => {
-      await window.api.invoke("openFolder", { path });
+      await invoke("openFolder", { path });
     },
   });
 }
@@ -332,14 +286,11 @@ export function useSetExecutablePath() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: { path: string; executablePath: string }) => {
-      return await window.api.invoke("setExecutablePath", payload);
+      return await invoke("setExecutablePath", payload);
     },
     onSuccess: (_, variables) => {
       // 목록과 해당 게임 상세 쿼리 무효화
-      queryClient.invalidateQueries({ queryKey: queryKeys.games.all });
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.gameDetail(variables.path),
-      });
+      invalidateGameChange(queryClient, variables.path);
     },
   });
 }
@@ -350,7 +301,7 @@ export function useSetExecutablePath() {
 export function useSelectExecutableFile() {
   return useMutation({
     mutationFn: async (gamePath: string) => {
-      const result = await window.api.invoke("selectExecutableFile", {
+      const result = await invoke("selectExecutableFile", {
         gamePath,
       });
       const filePaths = (result as { filePaths?: string[] | undefined })
@@ -367,7 +318,7 @@ export function useOpenOriginalSite() {
   return useMutation({
     mutationKey: queryKeys.openOriginalSite.all,
     mutationFn: async (path: string) => {
-      return await window.api.invoke("openOriginalSite", { path });
+      return await invoke("openOriginalSite", { path });
     },
   });
 }

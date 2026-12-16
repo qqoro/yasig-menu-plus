@@ -6,6 +6,7 @@
 import { useQuery } from "@tanstack/vue-query";
 import { queryKeys } from "../queryKeys";
 import type { DashboardStats, LibraryStorageInfo } from "../../main/events.js";
+import { invoke } from "../lib/ipc";
 
 export type { DashboardStats, LibraryStorageInfo };
 
@@ -16,7 +17,7 @@ export function useDashboardStats() {
   return useQuery({
     queryKey: queryKeys.dashboard.stats,
     queryFn: async () => {
-      const result = await window.api.invoke("getDashboardStats");
+      const result = await invoke("getDashboardStats");
       return result.stats;
     },
     staleTime: 5 * 60 * 1000, // 5분
@@ -30,7 +31,7 @@ export function useLibraryStorageSize() {
   return useQuery({
     queryKey: queryKeys.dashboard.storageSize,
     queryFn: async () => {
-      return await window.api.invoke("getLibraryStorageSize");
+      return await invoke("getLibraryStorageSize");
     },
     staleTime: 10 * 60 * 1000, // 10분
   });

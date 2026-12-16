@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/vue-query";
 import type { IpcRendererEventMap } from "@main/events";
+import { invoke } from "../lib/ipc";
 
 export type FeedbackPayload = IpcRendererEventMap["submitFeedback"];
 
@@ -17,6 +18,6 @@ export function toFeedbackPayload(input: FeedbackPayload): FeedbackPayload {
 export function useSubmitFeedback() {
   return useMutation({
     mutationFn: (input: FeedbackPayload) =>
-      window.api.invoke("submitFeedback", toFeedbackPayload(input)),
+      invoke("submitFeedback", toFeedbackPayload(input)),
   });
 }

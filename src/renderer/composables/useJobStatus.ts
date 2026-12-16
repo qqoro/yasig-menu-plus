@@ -10,6 +10,7 @@ import { useQuery } from "@tanstack/vue-query";
 import { computed } from "vue";
 import type { JobStatus } from "../../main/events.js";
 import { queryKeys } from "../queryKeys";
+import { invoke } from "../lib/ipc";
 
 export const IDLE_JOB_STATUS: JobStatus = {
   kind: null,
@@ -25,7 +26,7 @@ export const IDLE_JOB_STATUS: JobStatus = {
 export function useJobStatus() {
   const query = useQuery({
     queryKey: queryKeys.jobStatus.all,
-    queryFn: () => window.api.invoke("getJobStatus"),
+    queryFn: () => invoke("getJobStatus"),
     // 이벤트로 갱신되므로 다시 가져올 필요가 없다
     staleTime: Infinity,
   });

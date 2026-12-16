@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { onMounted, onUnmounted, type Ref } from "vue";
 import { queryKeys } from "../queryKeys";
 import type { PlaySession } from "../types";
+import { invoke } from "../lib/ipc";
 
 /**
  * 플레이 타임 조회
@@ -16,7 +17,7 @@ export function usePlayTime(path: string | Ref<string>) {
     queryKey: queryKeys.playTime(path),
     queryFn: async () => {
       const pathValue = typeof path === "string" ? path : path.value;
-      const result = await window.api.invoke("getPlayTime", {
+      const result = await invoke("getPlayTime", {
         path: pathValue,
       });
       return result as { path: string; totalPlayTime: number };
@@ -37,7 +38,7 @@ export function usePlaySessions(
     queryKey: queryKeys.playSessions(path, limit),
     queryFn: async () => {
       const pathValue = typeof path === "string" ? path : path.value;
-      const result = await window.api.invoke("getPlaySessions", {
+      const result = await invoke("getPlaySessions", {
         path: pathValue,
         limit,
       });

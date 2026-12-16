@@ -6,13 +6,14 @@
 import { useMutation, useQuery } from "@tanstack/vue-query";
 import type { Ref } from "vue";
 import { queryKeys } from "../queryKeys";
+import { invoke } from "../lib/ipc";
 
 /**
  * 붙여넣은 목록을 라이브러리와 대조
  */
 export function useCheckGameList() {
   return useMutation({
-    mutationFn: (text: string) => window.api.invoke("checkGameList", { text }),
+    mutationFn: (text: string) => invoke("checkGameList", { text }),
   });
 }
 
@@ -27,8 +28,7 @@ export function useListCheckPreview(
 ) {
   return useQuery({
     queryKey: queryKeys.listCheck.preview(provider, externalId),
-    queryFn: () =>
-      window.api.invoke("fetchListCheckPreview", { provider, externalId }),
+    queryFn: () => invoke("fetchListCheckPreview", { provider, externalId }),
     enabled,
     staleTime: Infinity,
     retry: false,
@@ -43,7 +43,7 @@ export function useListCheckImage(url: Ref<string | null>) {
     queryKey: queryKeys.listCheck.image(url),
     queryFn: async () => {
       if (!url.value) return null;
-      const result = await window.api.invoke("fetchListCheckImage", {
+      const result = await invoke("fetchListCheckImage", {
         url: url.value,
       });
       return result.dataUrl;

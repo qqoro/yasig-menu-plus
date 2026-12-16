@@ -20,6 +20,7 @@ import {
 import { useGetNewCookie } from "@/composables/useCollector";
 import { useSetTheme, useThemeSettings } from "@/composables/useTheme";
 import { themeList } from "@/lib/themeList";
+import { invoke } from "../../lib/ipc";
 
 // 통합 설정
 const { data: settings } = useAllSettings();
@@ -88,7 +89,7 @@ const slowGoogleSearch = computed({
 
 // 오디오 플레이어 선택
 async function selectAudioPlayer() {
-  const result = await window.api.invoke("selectProgram");
+  const result = await invoke("selectProgram");
   const filePath = result?.filePaths?.[0];
   if (filePath) {
     updateSettingsMutation.mutate({
@@ -118,7 +119,7 @@ function resetAudioPlayer() {
 
 // 비디오 플레이어 선택
 async function selectVideoPlayer() {
-  const result = await window.api.invoke("selectProgram");
+  const result = await invoke("selectProgram");
   const filePath = result?.filePaths?.[0];
   if (filePath) {
     updateSettingsMutation.mutate({

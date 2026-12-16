@@ -13,6 +13,7 @@ import type {
   RenamePreviewItem,
 } from "@main/events";
 import { queryKeys } from "../queryKeys";
+import { invoke } from "../lib/ipc";
 
 export type { RenameExecuteItem, RenameFailure, RenamePreviewItem };
 
@@ -23,7 +24,7 @@ export type { RenameExecuteItem, RenameFailure, RenamePreviewItem };
 export function usePreviewRename() {
   return useMutation({
     mutationFn: async (template: string): Promise<RenamePreviewItem[]> => {
-      const result = await window.api.invoke("previewRename", { template });
+      const result = await invoke("previewRename", { template });
       return result.items;
     },
   });
@@ -57,7 +58,7 @@ export function useExecuteRename() {
 
   return useMutation({
     mutationFn: async (items: RenameExecuteItem[]) => {
-      return await window.api.invoke("executeRename", { items });
+      return await invoke("executeRename", { items });
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.games.all });

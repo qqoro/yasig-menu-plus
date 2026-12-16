@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { invoke } from "../lib/ipc";
 
 const props = defineProps<{
   open: boolean;
@@ -37,21 +38,21 @@ watch(
 // 해결 완료 버튼 클릭
 const handleResolved = async () => {
   isResolving.value = true;
-  await window.api.invoke("resolveBotBlock", { resolved: true });
+  await invoke("resolveBotBlock", { resolved: true });
   emit("resolved");
   emit("update:open", false);
 };
 
 // 취소 버튼 클릭
 const handleCancel = async () => {
-  await window.api.invoke("resolveBotBlock", { resolved: false });
+  await invoke("resolveBotBlock", { resolved: false });
   emit("cancel");
   emit("update:open", false);
 };
 
 // 30분 동안 무시 버튼 클릭
 const handleIgnore = async () => {
-  await window.api.invoke("resolveBotBlock", {
+  await invoke("resolveBotBlock", {
     resolved: false,
     ignoreMinutes: 30,
   });

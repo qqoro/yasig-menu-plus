@@ -6,6 +6,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { ipcErrorMessage } from "../lib/ipc-error";
 import { queryKeys } from "../queryKeys";
+import { invoke } from "../lib/ipc";
 
 /**
  * 라이브러리 경로 목록 조회
@@ -14,7 +15,7 @@ export function useLibraryPaths() {
   return useQuery({
     queryKey: queryKeys.libraryPaths.all,
     queryFn: async () => {
-      const result = await window.api.invoke("getLibraryPaths");
+      const result = await invoke("getLibraryPaths");
       return result.paths;
     },
   });
@@ -28,7 +29,7 @@ export function useAddLibraryPath() {
   return useMutation({
     mutationFn: async (path: string) => {
       try {
-        return await window.api.invoke("addLibraryPath", { path });
+        return await invoke("addLibraryPath", { path });
       } catch (error) {
         // 겹치는 경로·상대 경로 거부 사유를 토스트에 그대로 보여 주기 위해
         throw new Error(ipcErrorMessage(error));
@@ -47,7 +48,7 @@ export function useRemoveLibraryPath() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (path: string) => {
-      return await window.api.invoke("removeLibraryPath", { path });
+      return await invoke("removeLibraryPath", { path });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.libraryPaths.all });
@@ -63,7 +64,7 @@ export function useDisabledLibraryPaths() {
   return useQuery({
     queryKey: queryKeys.disabledLibraryPaths.all,
     queryFn: async () => {
-      const result = await window.api.invoke("getDisabledLibraryPaths");
+      const result = await invoke("getDisabledLibraryPaths");
       return result.paths as string[];
     },
   });
@@ -76,7 +77,7 @@ export function useToggleLibraryPathVisibility() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (path: string) => {
-      return await window.api.invoke("toggleLibraryPathVisibility", { path });
+      return await invoke("toggleLibraryPathVisibility", { path });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({
@@ -96,7 +97,7 @@ export function useSetAllLibraryPathsVisibility() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (enabled: boolean) => {
-      return await window.api.invoke("setAllLibraryPathsDisabled", { enabled });
+      return await invoke("setAllLibraryPathsDisabled", { enabled });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({
@@ -115,7 +116,7 @@ export function useOfflineLibraryPaths() {
   return useQuery({
     queryKey: queryKeys.offlineLibraryPaths.all,
     queryFn: async () => {
-      const result = await window.api.invoke("getOfflineLibraryPaths");
+      const result = await invoke("getOfflineLibraryPaths");
       return result.paths as string[];
     },
   });
@@ -128,7 +129,7 @@ export function useToggleLibraryPathOffline() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (path: string) => {
-      return await window.api.invoke("toggleLibraryPathOffline", { path });
+      return await invoke("toggleLibraryPathOffline", { path });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({

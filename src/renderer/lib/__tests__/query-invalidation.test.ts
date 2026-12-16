@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { queryKeys } from "../../queryKeys";
 import {
   invalidateGameAggregates,
+  invalidateGameChange,
   invalidateGameImagePaths,
 } from "../query-invalidation";
 
@@ -17,6 +18,20 @@ describe("invalidateGameAggregates", () => {
       queryKeys.dashboard.all,
       queryKeys.duplicates.all,
       queryKeys.autocomplete.all,
+    ]);
+  });
+});
+
+describe("invalidateGameChange", () => {
+  it("목록·집계와 그 게임의 상세를 무효화", () => {
+    expect(
+      invalidatedKeys((client) => invalidateGameChange(client, "/games/a")),
+    ).toEqual([
+      queryKeys.games.all,
+      queryKeys.dashboard.all,
+      queryKeys.duplicates.all,
+      queryKeys.autocomplete.all,
+      queryKeys.gameDetail("/games/a"),
     ]);
   });
 });

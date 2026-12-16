@@ -5,6 +5,7 @@
 
 import { useMutation } from "@tanstack/vue-query";
 import { ref } from "vue";
+import { invoke } from "../lib/ipc";
 
 // 윈도우 상태
 const isMaximized = ref(false);
@@ -15,7 +16,7 @@ const isMaximized = ref(false);
 export function useMinimizeWindow() {
   return useMutation({
     mutationFn: async () => {
-      await window.api.invoke("minimizeWindow");
+      await invoke("minimizeWindow");
     },
   });
 }
@@ -26,7 +27,7 @@ export function useMinimizeWindow() {
 export function useToggleMaximizeWindow() {
   return useMutation({
     mutationFn: async () => {
-      await window.api.invoke("maximizeWindow");
+      await invoke("maximizeWindow");
     },
   });
 }
@@ -37,7 +38,7 @@ export function useToggleMaximizeWindow() {
 export function useCloseWindow() {
   return useMutation({
     mutationFn: async () => {
-      await window.api.invoke("closeWindow");
+      await invoke("closeWindow");
     },
   });
 }

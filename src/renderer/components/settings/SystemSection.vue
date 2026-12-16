@@ -41,6 +41,7 @@ import {
 } from "@/composables/useAllSettings";
 import { useAutoUpdate } from "@/composables/useAutoUpdate";
 import { formatBytes } from "@/utils/format";
+import { invoke } from "../../lib/ipc";
 
 // 통합 설정
 const { data: settings } = useAllSettings();
@@ -95,7 +96,7 @@ const isExporting = ref(false);
 async function handleExport() {
   isExporting.value = true;
   try {
-    const result = await window.api.invoke("exportDebugData", {
+    const result = await invoke("exportDebugData", {
       includeDb: includeDb.value,
     });
     if (result) {
@@ -115,7 +116,7 @@ async function handleExport() {
 async function handleOpenGitHubIssue() {
   toast.info("이슈 본문이 클립보드에 복사되었습니다. 붙여넣기 해주세요.");
   await new Promise((resolve) => setTimeout(resolve, 1000));
-  await window.api.invoke("openGitHubIssue");
+  await invoke("openGitHubIssue");
 }
 </script>
 

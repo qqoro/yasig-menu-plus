@@ -10,6 +10,7 @@
 import { resolveField } from "@main/lib/search-query";
 import { useQuery } from "@tanstack/vue-query";
 import { computed, ref } from "vue";
+import { invoke } from "../lib/ipc";
 
 const VALUE_SUGGEST_KINDS = new Set([
   "relation",
@@ -78,7 +79,7 @@ export function useAutocomplete() {
   const { data: suggestionsData, isLoading: isLoadingSuggestions } = useQuery({
     queryKey: ["autocomplete", currentPrefix, currentSearchTerm] as const,
     queryFn: async () => {
-      const result = await window.api.invoke("getAutocompleteSuggestions", {
+      const result = await invoke("getAutocompleteSuggestions", {
         prefix: currentPrefix.value || "",
         query: currentSearchTerm.value,
       });

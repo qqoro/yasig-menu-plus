@@ -9,6 +9,7 @@
 import { useMutation, useQuery } from "@tanstack/vue-query";
 import { toast } from "vue-sonner";
 import { queryKeys } from "../queryKeys";
+import { invoke } from "../lib/ipc";
 
 export const JOB_BUSY_MESSAGE = "이미 다른 작업이 진행 중입니다.";
 
@@ -18,7 +19,7 @@ export const JOB_BUSY_MESSAGE = "이미 다른 작업이 진행 중입니다.";
 export function useAllInOneRefreshMutation() {
   return useMutation({
     mutationFn: async (libraryPaths: string[]) => {
-      const result = await window.api.invoke("runFullSync", {
+      const result = await invoke("runFullSync", {
         sourcePaths: [...libraryPaths],
       });
       if (!result.started) toast.warning(JOB_BUSY_MESSAGE);
@@ -39,7 +40,7 @@ export function useLastRefreshed() {
   return useQuery({
     queryKey: queryKeys.lastRefreshed.all,
     queryFn: async () => {
-      const result = await window.api.invoke("lastRefreshedGet");
+      const result = await invoke("lastRefreshedGet");
       const timestamp = result.timestamp;
       return timestamp ? new Date(timestamp) : null;
     },
@@ -53,7 +54,7 @@ export function useLastRefreshed() {
 export function useSetLastRefreshed() {
   return useMutation({
     mutationFn: async (timestamp: string) => {
-      await window.api.invoke("lastRefreshedSet", { timestamp });
+      await invoke("lastRefreshedSet", { timestamp });
     },
   });
 }
@@ -65,7 +66,7 @@ export function useLibraryScanHistory() {
   return useQuery({
     queryKey: queryKeys.libraryScanHistory.all,
     queryFn: async () => {
-      const result = await window.api.invoke("getAllLibraryScanHistory");
+      const result = await invoke("getAllLibraryScanHistory");
       return result.history;
     },
     staleTime: 1000 * 60 * 5, // 5분
@@ -78,7 +79,7 @@ export function useLibraryScanHistory() {
 export function useSelectFolder() {
   return useMutation({
     mutationFn: async () => {
-      const result = await window.api.invoke("selectFolder");
+      const result = await invoke("selectFolder");
       return result.filePaths;
     },
   });
@@ -90,7 +91,7 @@ export function useSelectFolder() {
 export function useSelectFile() {
   return useMutation({
     mutationFn: async (multiple: boolean = false) => {
-      const result = await window.api.invoke("selectFile", { multiple });
+      const result = await invoke("selectFile", { multiple });
       return result.filePaths;
     },
   });

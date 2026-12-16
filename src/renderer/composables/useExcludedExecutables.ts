@@ -5,6 +5,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { queryKeys } from "../queryKeys";
+import { invoke } from "../lib/ipc";
 
 /**
  * 실행 제외 목록 조회
@@ -13,7 +14,7 @@ export function useExcludedExecutables() {
   return useQuery({
     queryKey: queryKeys.excludedExecutables.all,
     queryFn: async () => {
-      const result = await window.api.invoke("getExcludedExecutables");
+      const result = await invoke("getExcludedExecutables");
       return result.executables;
     },
   });
@@ -26,7 +27,7 @@ export function useAddExcludedExecutable() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (executable: string) => {
-      return await window.api.invoke("addExcludedExecutable", { executable });
+      return await invoke("addExcludedExecutable", { executable });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({
@@ -43,7 +44,7 @@ export function useRemoveExcludedExecutable() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (executable: string) => {
-      return await window.api.invoke("removeExcludedExecutable", {
+      return await invoke("removeExcludedExecutable", {
         executable,
       });
     },

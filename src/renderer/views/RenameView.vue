@@ -24,6 +24,7 @@ import type {
 import { useAllSettings } from "@/composables/useAllSettings";
 import { useOpenFolder } from "@/composables/useGames";
 import { getFilenameProblem } from "@main/lib/rename-template";
+import { invoke } from "../lib/ipc";
 
 // composable
 const { data: settings } = useAllSettings();
@@ -209,7 +210,7 @@ async function runPreview() {
   if (!trimmed) return;
 
   // 템플릿 저장
-  await window.api.invoke("updateSettings", {
+  await invoke("updateSettings", {
     settings: { lastRenameTemplate: template.value },
   });
 
@@ -273,7 +274,7 @@ async function executeRename() {
   isExecuting.value = true;
   try {
     // 마지막 템플릿 저장
-    await window.api.invoke("updateSettings", {
+    await invoke("updateSettings", {
       settings: { lastRenameTemplate: template.value },
     });
 

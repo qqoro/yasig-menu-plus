@@ -11,6 +11,7 @@ import { toast } from "vue-sonner";
 import { ipcErrorMessage } from "../lib/ipc-error";
 import { queryKeys } from "../queryKeys";
 import { useLaunchToast } from "./useLaunchToast";
+import { invoke } from "../lib/ipc";
 
 interface RpgMakerDetection {
   isRpgMaker: boolean;
@@ -24,7 +25,7 @@ export function useDetectRpgMaker(gamePath: Ref<string>) {
   return useQuery({
     queryKey: computed(() => [...queryKeys.cheat.detection(gamePath.value)]),
     queryFn: async (): Promise<RpgMakerDetection> => {
-      return await window.api.invoke("detectRpgMaker", {
+      return await invoke("detectRpgMaker", {
         path: gamePath.value,
       });
     },
@@ -47,7 +48,7 @@ export function usePlayGameWithCheat() {
       path: string;
       title?: string;
     }): Promise<{ executablePath: string }> => {
-      return await window.api.invoke("playGameWithCheat", { path });
+      return await invoke("playGameWithCheat", { path });
     },
     onSuccess: ({ executablePath }, { title }) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.games.all });

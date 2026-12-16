@@ -7,6 +7,7 @@
 import { useQuery } from "@tanstack/vue-query";
 import { computed, ref, toValue, type MaybeRef } from "vue";
 import { queryKeys } from "../queryKeys";
+import { invoke } from "../lib/ipc";
 
 export interface ReleaseInfo {
   version: string;
@@ -34,7 +35,7 @@ export function useChangelog(
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: queryKeys.changelog(toValue(versionRef), mode),
     queryFn: async (): Promise<ReleaseInfo[]> => {
-      const result = await window.api.invoke("getChangelog", {
+      const result = await invoke("getChangelog", {
         currentVersion: toValue(versionRef),
         mode,
       });

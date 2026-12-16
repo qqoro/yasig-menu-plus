@@ -5,6 +5,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/vue-query";
 import { invalidateGameImagePaths } from "../lib/query-invalidation";
+import { invoke } from "../lib/ipc";
 
 /**
  * 변환 결과 타입
@@ -23,7 +24,7 @@ export function useConvertImagesToWebp() {
   const queryClient = useQueryClient();
   return useMutation<ConvertResult, Error, void>({
     mutationFn: async () => {
-      const result = await window.api.invoke("convertImagesToWebp");
+      const result = await invoke("convertImagesToWebp");
       return result;
     },
     // 원본을 지우고 DB 경로를 .webp로 바꾸므로, 중간에 실패해도 이미 바뀐 경로가 있다
