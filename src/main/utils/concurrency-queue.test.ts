@@ -1,59 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { ConcurrencyQueue } from "./concurrency-queue.js";
 
-/**
- * ConcurrencyQueue 테스트
- * 실행: pnpm test
- */
-
-// ConcurrencyQueue 구현 (collector.ts에서 복사)
-class ConcurrencyQueue {
-  private running = 0;
-  private queue: Array<() => Promise<void>> = [];
-
-  constructor(private limit: number) {}
-
-  async add<T>(fn: () => Promise<T>): Promise<T> {
-    return new Promise((resolve, reject) => {
-      this.queue.push(async () => {
-        try {
-          resolve(await fn());
-        } catch (err) {
-          reject(err);
-        }
-      });
-      this.process();
-    });
-  }
-
-  private async process() {
-    while (this.queue.length > 0 && this.running < this.limit) {
-      this.running++;
-      const task = this.queue.shift();
-      if (task) {
-        try {
-          await task();
-        } finally {
-          this.running--;
-          this.process();
-        }
-      }
-    }
-  }
-
-  // 테스트용: 현재 실행 중인 태스크 수
-  getRunningCount(): number {
-    return this.running;
-  }
-
-  // 테스트용: 대기 중인 태스크 수
-  getQueueLength(): number {
-    return this.queue.length;
-  }
-}
-
-// ============================================
-// ConcurrencyQueue 테스트
-// ============================================
 describe("ConcurrencyQueue", () => {
   it("태스크가 순차적으로 실행됨", async () => {
     const queue = new ConcurrencyQueue(1);

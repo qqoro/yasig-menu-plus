@@ -1,31 +1,26 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-/**
- * Registry 유틸리티 함수 테스트
- * 실행: pnpm test
- */
+vi.mock("../db/db-manager.js", () => ({ db: vi.fn() }));
+vi.mock("../store.js", () => ({ getEnableGoogleCollector: () => false }));
+vi.mock("../services/user-game-data.js", () => ({
+  updateUserGameDataExternalKey: vi.fn(),
+}));
+vi.mock("../utils/downloader.js", () => ({
+  downloadImage: vi.fn(),
+  deleteImage: vi.fn(),
+}));
+vi.mock("../utils/image-path.js", () => ({ toAbsolutePath: (p: string) => p }));
+vi.mock("steam-user", () => ({ default: class {} }));
+vi.mock("../utils/logger.js", () => ({
+  createLogger: () => ({
+    debug: vi.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+  }),
+}));
 
-// getCollectorUrl 로직 (실제 collector 없이 URL 패턴만 테스트)
-function getCollectorUrl(
-  provider: string | null,
-  externalId: string | null,
-): string | null {
-  if (!provider || !externalId) return null;
-
-  const urlPatterns: Record<string, (id: string) => string> = {
-    dlsite: (id) =>
-      `https://www.dlsite.com/maniax/work/=/product_id/${id}.html`,
-    steam: (id) => `https://store.steampowered.com/app/${id}/`,
-    getchu: (id) => `https://www.getchu.com/soft.phtml?id=${id}`,
-    cien: (id) => {
-      const [creatorId, articleId] = id.split("-");
-      return `https://ci-en.net/creator/${creatorId}/article/${articleId}`;
-    },
-  };
-
-  const getUrl = urlPatterns[provider.toLowerCase()];
-  return getUrl?.(externalId) ?? null;
-}
+import { getCollectorUrl } from "./registry.js";
 
 // ============================================
 // getCollectorUrl 테스트
@@ -67,18 +62,32 @@ describe("getCollectorUrl", () => {
     ],
 
     // ===== Getchu =====
-    [
-      "getchu",
-      "123456",
-      "https://www.getchu.com/soft.phtml?id=123456",
-      "Getchu URL",
-    ],
+    ["getchu", "123456", "https://www.getchu.com/item/123456/", "Getchu URL"],
     [
       "GETCHU",
       "1234567",
-      "https://www.getchu.com/soft.phtml?id=1234567",
+      "https://www.getchu.com/item/1234567/",
       "Getchu 대문자",
     ],
+
+    // ===== FANZA =====
+    [
+      "fanza",
+      "d_216826",
+      "https://www.dmm.co.jp/dc/doujin/-/detail/=/cid=d_216826/",
+      "FANZA 동인",
+    ],
+
+    // ===== itch.io =====
+    [
+      "itch",
+      "maker.some-game",
+      "https://maker.itch.io/some-game",
+      "itch.io URL",
+    ],
+
+    // ===== VNDB =====
+    ["vndb", "12345", "https://vndb.org/v12345", "VNDB URL"],
 
     // ===== Cien =====
     [

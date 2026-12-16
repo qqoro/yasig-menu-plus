@@ -1,5 +1,4 @@
-import { describe, expect, it } from "vitest";
-import { basename } from "path";
+import { describe, expect, it, vi } from "vitest";
 import {
   extractCienId as getCienId,
   extractDlsiteId as getDlsiteId,
@@ -7,17 +6,21 @@ import {
   extractSteamId as getSteamId,
 } from "../lib/external-id.js";
 
+vi.mock("../utils/logger.js", () => ({
+  createLogger: () => ({
+    debug: vi.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+  }),
+}));
+
+import { GoogleCollector } from "./google-collector.js";
+
 /**
  * 모든 Collector.getId 테스트 (컬렉터 getId가 위임하는 lib/external-id 추출기를 직접 검증)
  * 실행: pnpm test
  */
-
-// ============================================
-// GoogleCollector 로직
-// ============================================
-function getGoogleId(path: string): string {
-  return basename(path);
-}
 
 // ============================================
 // DLSiteCollector 테스트
@@ -467,7 +470,7 @@ describe("GoogleCollector.getId", () => {
     ["C:/Games/game.zip", "game.zip", "zip 확장자"],
   ];
 
-  it.each(testCases)("%s → %s (%s)", (input, expected, _desc) => {
-    expect(getGoogleId(input)).toBe(expected);
+  it.each(testCases)("%s → %s (%s)", async (input, expected, _desc) => {
+    expect(await GoogleCollector.getId(input)).toBe(expected);
   });
 });

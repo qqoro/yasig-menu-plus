@@ -734,4 +734,82 @@ describe("Google 검색 흐름", () => {
       expect(harness.headlessBrowser.requests).toHaveLength(2);
     });
   });
+
+  describe("여러 게임 수집", () => {
+    const siteCollector = (info: unknown) => ({
+      collector: {
+        name: "TestSite",
+        getId: async () => "RJ000001",
+        fetchInfo: async () => info,
+      },
+      id: "RJ000001",
+    });
+
+    beforeEach(async () => {
+      harness.settings.enableGoogleCollector = false;
+      await seedGame(testDb, { path: "/games/no-code", title: "코드 없음" });
+      await seedGame(testDb, { path: "/games/ok", title: "성공" });
+      await seedGame(testDb, { path: "/games/empty", title: "응답 없음" });
+      await seedGame(testDb, {
+        path: "/games/done",
+        title: "수집됨",
+        isLoadedInfo: true,
+      });
+      harness.findCollector.mockImplementation(async (path: string) => {
+        if (path === "/games/no-code") return undefined;
+        if (path === "/games/empty") return siteCollector(undefined);
+        return siteCollector({
+          ...EMPTY_INFO,
+          thumbnailUrl: "https://example.com/a.jpg",
+        });
+      });
+    });
+
+    it("미수집 게임만 수집하고 성공·실패를 센다", async () => {
+      const progress: Array<{ current: number; total: number }> = [];
+
+      const result = await handlers.collectAllGames(false, (p) =>
+        progress.push({ current: p.current, total: p.total }),
+      );
+
+      expect(result).toEqual({
+        total: 3,
+        success: 1,
+        failed: 2,
+        force: false,
+      });
+      expect(harness.saveInfo).toHaveBeenCalledOnce();
+      expect(harness.saveInfo.mock.calls[0][0]).toBe("/games/ok");
+      expect(progress[0]).toEqual({ current: 0, total: 3 });
+      expect(progress.at(-1)).toEqual({ current: 3, total: 3 });
+    });
+
+    it("강제 수집은 이미 수집한 게임도 다시 수집한다", async () => {
+      const result = await handlers.collectAllGames(true);
+
+      expect(result).toMatchObject({ total: 4, success: 2, failed: 2 });
+    });
+
+    it("게임별 결과에 실패 이유와 이미 수집됨을 담는다", async () => {
+      const { results } = await handlers.collectGames(
+        ["/games/no-code", "/games/empty", "/games/done", "/games/ok"],
+        {},
+      );
+
+      expect(results).toEqual([
+        {
+          gamePath: "/games/no-code",
+          success: false,
+          error: "지원하지 않는 게임입니다 (ID를 찾을 수 없음)",
+        },
+        {
+          gamePath: "/games/empty",
+          success: false,
+          error: "정보를 가져올 수 없습니다.",
+        },
+        { gamePath: "/games/done", success: true, alreadyCollected: true },
+        { gamePath: "/games/ok", success: true },
+      ]);
+    });
+  });
 });

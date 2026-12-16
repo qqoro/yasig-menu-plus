@@ -40,6 +40,7 @@ import {
   setGoogleCollectorIgnoreUntil,
   setGoogleCookie,
 } from "../store.js";
+import { ConcurrencyQueue } from "../utils/concurrency-queue.js";
 import { downloadImage } from "../utils/downloader.js";
 import { wrapIpcHandler } from "../utils/ipc-wrapper.js";
 import { createLogger } from "../utils/logger.js";
@@ -470,44 +471,6 @@ export async function getNewCookie() {
 }
 
 /**
- * 동시 실행 제한을 위한 큐 기반 유틸리티
- */
-class ConcurrencyQueue {
-  private running = 0;
-  private queue: Array<() => Promise<void>> = [];
-
-  constructor(private limit: number) {}
-
-  async add<T>(fn: () => Promise<T>): Promise<T> {
-    return new Promise((resolve, reject) => {
-      this.queue.push(async () => {
-        try {
-          resolve(await fn());
-        } catch (err) {
-          reject(err);
-        }
-      });
-      this.process();
-    });
-  }
-
-  private async process() {
-    while (this.queue.length > 0 && this.running < this.limit) {
-      this.running++;
-      const task = this.queue.shift();
-      if (task) {
-        try {
-          await task();
-        } finally {
-          this.running--;
-          this.process();
-        }
-      }
-    }
-  }
-}
-
-/**
  * Google 콜렉터/Fallback 호출 직렬화 큐.
  * 동시 호출 시 구글 봇 감지가 트리거되어 매 게임마다 CAPTCHA가 뜨는 문제를 방지하기 위해
  * 동시성을 1로 제한한다. (외부 ConcurrencyQueue(5)와는 별개)
@@ -740,43 +703,63 @@ export async function runCollectorHandler(
 ): Promise<IpcMainEventMap["collectorDone"]> {
   activeSingleCollects++;
   try {
-    return await collectSingleGame(payload);
+    const {
+      results: [result],
+    } = await collectGames([payload.gamePath], { force: payload.force });
+    return result;
   } finally {
     activeSingleCollects--;
   }
 }
 
-async function collectSingleGame(
-  payload: IpcRendererEventMap["runCollector"],
-): Promise<IpcMainEventMap["collectorDone"]> {
-  const { gamePath, force } = payload;
+type CollectResult = IpcMainEventMap["collectorDone"];
 
-  // 이미 수집되었는지 확인
-  const game = await db("games").where("path", gamePath).first();
-  if (!force && game?.isLoadedInfo) {
-    return { gamePath, success: true, alreadyCollected: true };
-  }
-
+/** 게임 1건: 수집기 찾기 → 수집 → 저장 → 썸네일이 없으면 Google 보충 */
+async function collectOne(
+  gamePath: string,
+  gameTitle: string | undefined,
+  force: boolean,
+  nonGoogleQueue: ConcurrencyQueue,
+): Promise<CollectResult> {
   try {
-    // 컬렉터 찾기
-    const result = await findCollector(gamePath);
-    if (!result) {
+    if (!force) {
+      const current = await db("games")
+        .where("path", gamePath)
+        .select("isLoadedInfo")
+        .first();
+      if (current?.isLoadedInfo) {
+        return { gamePath, success: true, alreadyCollected: true };
+      }
+    }
+
+    const found = await findCollector(gamePath);
+    if (!found) {
       return {
         gamePath,
         success: false,
         error: "지원하지 않는 게임입니다 (ID를 찾을 수 없음)",
       };
     }
+    const { collector, id } = found;
 
-    const { collector, id } = result;
+    const runPrimaryAndSave = async () => {
+      const primary = await runPrimaryCollection({
+        gamePath,
+        gameTitle,
+        collector,
+        id,
+      });
+      if (primary.info && !primary.earlyReturn) {
+        await saveInfo(gamePath, primary.info);
+      }
+      return primary;
+    };
+    // Google은 내부에서 googleSerialQueue를 쓰므로 비-Google 슬롯을 점유하지 않게 바로 실행
+    const primary =
+      collector.name === "Google"
+        ? await runPrimaryAndSave()
+        : await nonGoogleQueue.add(runPrimaryAndSave);
 
-    // Primary 정보 수집
-    const primary = await runPrimaryCollection({
-      gamePath,
-      gameTitle: game?.title,
-      collector,
-      id,
-    });
     if (primary.earlyReturn) {
       return primary.earlyReturn;
     }
@@ -784,12 +767,8 @@ async function collectSingleGame(
       return { gamePath, success: false, error: "정보를 가져올 수 없습니다." };
     }
 
-    // DB 저장 (이미지 다운로드 포함)
-    await saveInfo(gamePath, primary.info);
-
-    // 썸네일이 없으면 Google 콜렉터로 fallback 시도
     if (!primary.info.thumbnailUrl && collector.name !== "Google") {
-      await runGoogleFallback(gamePath, game?.title);
+      await runGoogleFallback(gamePath, gameTitle);
     }
 
     return { gamePath, success: true };
@@ -800,9 +779,7 @@ async function collectSingleGame(
 }
 
 /**
- * 전체 게임 컬렉터 실행 (본체)
- *
- * 진행 상황은 onProgress로만 알린다. 렌더러 전송은 작업 상태 저장소 담당
+ * 게임 정보 수집 (단일·전체 공용)
  *
  * 두 큐를 병렬로 운용:
  * - nonGoogleQueue (5): 비-Google primary 수집 + saveInfo
@@ -811,96 +788,58 @@ async function collectSingleGame(
  * Google 작업이 직렬 큐에서 대기하더라도 비-Google 큐 슬롯을 점유하지 않아
  * 비-Google 게임 처리가 막히지 않는다.
  */
+export async function collectGames(
+  gamePaths: string[],
+  options: { force?: boolean; onProgress?: ProgressFn } = {},
+): Promise<{ results: CollectResult[]; success: number; failed: number }> {
+  const { force = false, onProgress } = options;
+  const total = gamePaths.length;
+  const titles = new Map<string, string>(
+    total > 0
+      ? (
+          await db("games").whereIn("path", gamePaths).select("path", "title")
+        ).map((g: { path: string; title: string }) => [g.path, g.title])
+      : [],
+  );
+
+  let completed = 0;
+  onProgress?.({ current: 0, total, gameTitle: "" });
+
+  const nonGoogleQueue = new ConcurrencyQueue(5);
+  const results = await Promise.all(
+    gamePaths.map(async (gamePath) => {
+      const title = titles.get(gamePath);
+      const result = await collectOne(gamePath, title, force, nonGoogleQueue);
+      completed++;
+      onProgress?.({ current: completed, total, gameTitle: title ?? "" });
+      return result;
+    }),
+  );
+
+  const success = results.filter((r) => r.success).length;
+  return { results, success, failed: total - success };
+}
+
+/**
+ * 전체 게임 컬렉터 실행 (본체)
+ *
+ * 진행 상황은 onProgress로만 알린다. 렌더러 전송은 작업 상태 저장소 담당
+ */
 export async function collectAllGames(
   force: boolean,
   onProgress?: ProgressFn,
 ): Promise<CollectAllResult> {
-  let query = db("games").select("path", "title");
+  let query = db("games");
   if (!force) {
     query = query.where("isLoadedInfo", 0);
   }
-  const games = await query;
+  const gamePaths: string[] = await query.pluck("path");
 
-  const total = games.length;
-  let success = 0;
-  let failed = 0;
-  let completed = 0;
-
-  const updateProgress = (gameTitle: string) => {
-    completed++;
-    onProgress?.({ current: completed, total, gameTitle });
-  };
-  onProgress?.({ current: 0, total, gameTitle: "" });
-
-  // 비-Google primary 작업용 큐. Google 작업은 모듈 레벨 googleSerialQueue 사용.
-  const nonGoogleQueue = new ConcurrencyQueue(5);
-
-  const promises = games.map(async (game) => {
-    try {
-      // 이미 수집된 게임 스킵 (force=false)
-      if (!force) {
-        const existing = await db("games").where("path", game.path).first();
-        if (existing?.isLoadedInfo) {
-          success++;
-          updateProgress(game.title);
-          return;
-        }
-      }
-
-      // 컬렉터 분류 (cheap, 네트워크 없음)
-      const result = await findCollector(game.path);
-      if (!result) {
-        failed++;
-        updateProgress(game.title);
-        return;
-      }
-
-      const { collector, id } = result;
-
-      // Primary + saveInfo 묶음.
-      // 비-Google 은 nonGoogleQueue 슬롯 점유, Google 은 내부에서 googleSerialQueue 사용.
-      const runPrimaryAndSave = async () => {
-        const primary = await runPrimaryCollection({
-          gamePath: game.path,
-          gameTitle: game.title,
-          collector,
-          id,
-        });
-        if (primary.earlyReturn || !primary.info) {
-          return primary;
-        }
-        await saveInfo(game.path, primary.info);
-        return primary;
-      };
-
-      const primary =
-        collector.name === "Google"
-          ? await runPrimaryAndSave()
-          : await nonGoogleQueue.add(runPrimaryAndSave);
-
-      if (primary.earlyReturn || !primary.info) {
-        failed++;
-        updateProgress(game.title);
-        return;
-      }
-
-      // Google fallback: googleSerialQueue 에 별도 enqueue (비-Google 슬롯 점유 X)
-      if (!primary.info.thumbnailUrl && collector.name !== "Google") {
-        await runGoogleFallback(game.path, game.title);
-      }
-
-      success++;
-      updateProgress(game.title);
-    } catch (error) {
-      log.error(`에러: ${game.path}`, error);
-      failed++;
-      updateProgress(game.title);
-    }
+  const { success, failed } = await collectGames(gamePaths, {
+    force,
+    onProgress,
   });
-
-  await Promise.all(promises);
-
-  return { total, success, failed, force };
+  return { total: gamePaths.length, success, failed, force };
 }
 
 /**
