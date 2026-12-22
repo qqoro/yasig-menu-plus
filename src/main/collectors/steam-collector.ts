@@ -244,7 +244,7 @@ export const SteamCollector: Collector = {
     let reviewCount: number | null = null;
     try {
       const reviewRes = await politeFetch(
-        `https://store.steampowered.com/appreviews/${id}?json=1&language=all&purchase_type=all&num_per_page=0`,
+        `https://store.steampowered.com/ajaxappreviews/${id}?json=1&language=all&purchase_type=all&num_per_page=0`,
       );
       const reviewJson = (await reviewRes.json()) as {
         query_summary?: { total_positive?: number; total_reviews?: number };
