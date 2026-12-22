@@ -1,7 +1,7 @@
 import { registerIpc } from "./utils/ipc-wrapper.js";
 import dayjs from "dayjs";
 import customParseFormat from "dayjs/plugin/customParseFormat.js";
-import { app, BrowserWindow, ipcMain, session, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, session, shell } from "electron";
 import windowStateKeeper from "electron-window-state";
 import { join } from "path";
 import { dbManager } from "./db/db-manager.js";
@@ -662,13 +662,14 @@ if (!gotTheLock) {
 }
 
 app.whenReady().then(async () => {
+  let dbInitFailed = false;
   try {
     // 안전한 데이터베이스 초기화 (재시도 포함)
     list = await dbManager.initialize();
   } catch (error) {
     mainLog.error("데이터베이스 초기화 최종 실패:", error);
-    // 데이터베이스 초기화 실패 시에도 앱을 시작하도록 하지만 오류 로그 출력
-    // 사용자에게 알림을 표시할 수도 있음
+    // 앱을 끄면 수정 버전을 자동 업데이트로 받을 수 없으므로 안내만 띄우고 계속 시작한다
+    dbInitFailed = true;
   }
 
   // 기존 settings.json → DB 1회 이전 (실패해도 앱 시작은 계속)
@@ -680,6 +681,17 @@ app.whenReady().then(async () => {
 
   createWindow();
   registerIpcHandlers();
+
+  if (dbInitFailed) {
+    // 닫을 때까지 기다리면 아래의 자동 업데이트 확인이 막힌다
+    void dialog.showMessageBox(mainWindow, {
+      type: "error",
+      title: "데이터베이스 오류",
+      message: "데이터베이스를 준비하지 못했습니다.",
+      detail:
+        "게임 목록과 라이브러리 경로가 보이지 않을 수 있습니다. 데이터 파일을 지우지 말고, 설정의 '버그 제보 · 건의'에서 디버그 정보를 첨부해 알려 주세요.\n\n수정된 버전이 나오면 업데이트로 해결될 수 있습니다.",
+    });
+  }
 
   // 치트 미복원 항목 정리 (비정상 종료 후 복원)
   await cheatInjector.restoreAllPending();

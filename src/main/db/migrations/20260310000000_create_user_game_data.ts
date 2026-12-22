@@ -22,25 +22,29 @@ export async function up(knex: Knex): Promise<void> {
 
   // 2. 기존 games 데이터 → user_game_data로 마이그레이션
   // 유저 데이터가 있는 게임만 (기본값이 아닌 값이 하나라도 있는 경우)
+  // 같은 작품이 여러 개 등록돼 있으면 external_key UNIQUE에 걸리므로 한 행으로 합친다
+  const externalKey = `
+    CASE WHEN provider IS NOT NULL AND external_id IS NOT NULL AND external_id != ''
+      THEN provider || ':' || external_id
+      ELSE NULL
+    END`;
   await knex.raw(`
     INSERT INTO user_game_data (external_key, rating, total_play_time, is_favorite, is_clear, last_played_at, created_at)
     SELECT
-      CASE WHEN provider IS NOT NULL AND external_id IS NOT NULL AND external_id != ''
-        THEN provider || ':' || external_id
-        ELSE NULL
-      END,
-      rating,
-      total_play_time,
-      is_favorite,
-      is_clear,
-      last_played_at,
-      created_at
+      ${externalKey},
+      MAX(rating),
+      SUM(total_play_time),
+      MAX(is_favorite),
+      MAX(is_clear),
+      MAX(last_played_at),
+      MIN(created_at)
     FROM games
     WHERE rating IS NOT NULL
       OR total_play_time > 0
       OR is_favorite = 1
       OR is_clear = 1
       OR last_played_at IS NOT NULL
+    GROUP BY COALESCE(${externalKey}, 'path:' || path)
   `);
 
   // 3. games에 user_game_data_id FK 추가

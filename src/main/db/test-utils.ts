@@ -33,14 +33,17 @@ const toSnakeCase = (str: string): string => {
  */
 class VitestMigrationSource implements Knex.MigrationSource<string> {
   private readonly migrationsDir: string;
+  private readonly before?: string;
 
-  constructor(migrationsDir: string) {
+  constructor(migrationsDir: string, before?: string) {
     this.migrationsDir = migrationsDir;
+    this.before = before;
   }
 
   getMigrations(): Promise<string[]> {
     const files = readdirSync(this.migrationsDir)
       .filter((f) => f.endsWith(".ts") && !f.endsWith(".d.ts"))
+      .filter((f) => this.before === undefined || f < this.before)
       .sort();
     return Promise.resolve(files);
   }
@@ -59,14 +62,24 @@ class VitestMigrationSource implements Knex.MigrationSource<string> {
   }
 }
 
+const MIGRATIONS_DIR = resolve(import.meta.dirname, "./migrations");
+
+/**
+ * 구버전 상태의 테스트 DB에 남은 마이그레이션을 모두 적용한다.
+ */
+export async function migrateToLatest(db: Knex): Promise<void> {
+  await db.migrate.latest({
+    migrationSource: new VitestMigrationSource(MIGRATIONS_DIR),
+  });
+}
+
 /**
  * 인메모리 SQLite 테스트용 Knex 인스턴스를 생성한다.
  * 프로덕션 DBManager와 동일한 postProcessResponse/wrapIdentifier 설정을 적용한다.
  * 마이그레이션을 실행하여 모든 테이블을 생성한 뒤 인스턴스를 반환한다.
+ * @param before 지정하면 이 이름보다 앞선 마이그레이션만 적용한다 (구버전 DB 재현용)
  */
-export async function createTestDb(): Promise<Knex> {
-  const migrationsDir = resolve(import.meta.dirname, "./migrations");
-
+export async function createTestDb(before?: string): Promise<Knex> {
   const db = knex({
     client: "better-sqlite3",
     connection: { filename: ":memory:" },
@@ -75,7 +88,7 @@ export async function createTestDb(): Promise<Knex> {
     wrapIdentifier: (value, origImpl) =>
       value === "*" ? origImpl(value) : origImpl(toSnakeCase(value)),
     migrations: {
-      migrationSource: new VitestMigrationSource(migrationsDir),
+      migrationSource: new VitestMigrationSource(MIGRATIONS_DIR, before),
     },
   });
 
